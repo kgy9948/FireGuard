@@ -65,7 +65,13 @@ namespace NetNow
             "farhand", "remotenow", "tailscaled", "tailscale", "tailscale-ipn", "teamviewer", "teamviewer_service", "tv_w32", "tv_x64", "anydesk", "rustdesk", "parsecd", "pservice", "sunshine", "sunshinesvc", "remoting_host", "sshd",
             "wireguard", "openvpn", "openvpnserv", "zerotier-one", "zerotier-one_x64", "winvnc", "winvnc4", "vncserver", "tvnserver", "hamachi-2", "srserver", "srmanager", "srservice", "nxserver", "nxd", "dwagsvc", "dwagent", "screenconnect.clientservice", "claude",
         };
-        public static bool IsRemote(string exe) { if (string.IsNullOrEmpty(exe)) return false; string n; try { n = Path.GetFileNameWithoutExtension(exe); } catch { return false; } return RemoteNames.Contains(n); }
+        public static bool IsRemote(string exe) { if (string.IsNullOrEmpty(exe)) return false; string n; try { n = Path.GetFileNameWithoutExtension(exe); } catch { return false; } return RemoteNames.Contains(n) || Lifeline(NowApps.Src).Any(x => NameOf(x).Equals(n, StringComparison.OrdinalIgnoreCase)); }
+        public static bool Listed(string exe) { try { return RemoteNames.Contains(Path.GetFileNameWithoutExtension(exe)); } catch { return false; } }
+        /// <summary>사용자가 적어 둔 '끊기면 안 되는 프로그램' (경로). 업데이트로 폴더가 바뀌어도 알아보게 파일 이름으로 견줌</summary>
+        public const string LifelineKey = "keep.apps";
+        public static List<string> Lifeline(INowSource src) => (src.Get(LifelineKey) ?? "").Split('|').Where(x => x != "").ToList();
+        public static void SetLifeline(IEnumerable<string> l, INowSource src) => src.Set(LifelineKey, string.Join("|", l.Where(x => !string.IsNullOrWhiteSpace(x) && x.IndexOf('|') < 0).GroupBy(NameOf, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).Take(50)));
+        static string NameOf(string p) { try { return Path.GetFileNameWithoutExtension(p); } catch { return ""; } }
         static bool IsSvchost(string exe) => !string.IsNullOrEmpty(exe) && exe.EndsWith("\\svchost.exe", StringComparison.OrdinalIgnoreCase);
         static readonly string Svchost = Path.Combine(Environment.SystemDirectory, "svchost.exe");
 
@@ -106,7 +112,7 @@ namespace NetNow
 
         static IPAddress Ip(string s) => IPAddress.TryParse(s, out var ip) ? ip : null;
         static readonly IPAddress Internet = IPAddress.Parse("203.0.113.7"), Mesh = IPAddress.Parse("100.100.100.9");
-        static IPAddress Neighbour(NetInfo n) { var g = Ip(n.Gateways.FirstOrDefault(x => x.Contains(".")) ?? n.Lan); if (g == null) return IPAddress.Parse("192.168.0.77"); var b = g.GetAddressBytes(); b[3] = (byte)(b[3] == 77 ? 78 : 77); return new IPAddress(b); }
+        internal static IPAddress Neighbour(NetInfo n) { var g = Ip(n.Gateways.FirstOrDefault(x => x.Contains(".")) ?? n.Lan); if (g == null) return IPAddress.Parse("192.168.0.77"); var b = g.GetAddressBytes(); b[3] = (byte)(b[3] == 77 ? 78 : 77); return new IPAddress(b); }
 
         /// <summary>이 묶음을 실행하면 잃는 것들 (가장 위험한 것부터)</summary>
         public static List<Risk> Check(ChangeSet set, INowSource src, List<FwRule> rules = null)

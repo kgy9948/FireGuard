@@ -95,7 +95,7 @@ namespace NetNow
         /// <summary>묻지 않고 저절로 되돌리는 데 쓰는 값. 진짜 PC 에서는 관리자만 쓸 수 있는 곳에 둠 (다른 프로그램이 고쳐 규칙을 열게 하지 못하도록)</summary>
         string GetSafe(string key); void SetSafe(string key, string value);
         /// <summary>FireGuard 가 꺼져 있어도 시각이 되거나 PC 를 다시 시작하면 Windows 가 스스로 할 netsh 명령</summary>
-        void FuseSet(string id, DateTime until, List<string> netsh); void FuseClear(string id);
+        void FuseSet(string id, DateTime until, List<string> netsh, bool boot); void FuseClear(string id);
         /// <summary>지금 TCP 연결 (이름 · 경로 없이, 가볍게)</summary>
         List<PortEntry> Tcp(); string ExeOf(int pid);
     }
@@ -165,7 +165,7 @@ namespace NetNow
                 if (empty) h.DeleteSubKey(SafeKey, false);   // 남길 것이 없으면 자리도 치움
             }
         }
-        public void FuseSet(string id, DateTime until, List<string> netsh) => Fuse.Register(id, until, netsh);
+        public void FuseSet(string id, DateTime until, List<string> netsh, bool boot) => Fuse.Register(id, until, netsh, boot);
         public void FuseClear(string id) => Fuse.Delete(id);
         public List<PortEntry> Tcp() => NetNow.Ports.Tcp();
         public string ExeOf(int pid) => NetNow.Ports.ExePath(pid);

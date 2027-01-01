@@ -49,7 +49,7 @@ namespace NetNow
             if (_dir == null || _full) return;
             lock (_l)
             {
-                string path = l.Path == "" ? l.Name : l.Path; if (!_apps.TryGetValue(path, out int a)) { _apps[path] = a = _apps.Count + 1; _buf.Append("P\t").Append(a).Append('\t').Append(path).Append('\n'); }
+                string path = (l.Path == "" ? l.Name : l.Path).Replace('\t', '\ufffd').Replace('\n', '\ufffd').Replace('\r', '\ufffd'); if (!_apps.TryGetValue(path, out int a)) { _apps[path] = a = _apps.Count + 1; _buf.Append("P\t").Append(a).Append('\t').Append(path).Append('\n'); }
                 _live.Add(l.Id); _buf.Append("+\t").Append(Sec(now)).Append('\t').Append(l.Id).Append('\t').Append(a).Append('\t').Append(l.Dir == Dir.In ? 'i' : 'o').Append('\t').Append(l.Ip).Append('\t').Append(l.Dir == Dir.In ? l.LocalPort : l.RemotePort).Append('\n');
             }
         }

@@ -97,7 +97,7 @@ namespace NetNow
         {
             var notes = new List<string>(); var on = Now(src); if (on == null) return notes;
             var set = PlanEnd(on, src.Rules(), notes); set.Title += " — " + how;
-            Changes.Commit(set, src); src.SetSafe(Safe, null);
+            Changes.Commit(set, src); src.SetSafe(Safe, null); Points.Own(on.Set.Items.Where(c => c.Kind == "disable").Select(c => c.Reverse()), src);
             return notes;
         }
 

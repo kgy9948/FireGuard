@@ -54,7 +54,7 @@ namespace NetNow
         public virtual string GetSafe(string key) => Safe.TryGetValue(key, out var v) ? v : "";
         public virtual void SetSafe(string key, string value) { if (string.IsNullOrEmpty(value)) Safe.Remove(key); else Safe[key] = value; }
         public Dictionary<string, (DateTime until, List<string> netsh)> Fuses = new Dictionary<string, (DateTime, List<string>)>(); public bool FuseFails;
-        public virtual void FuseSet(string id, DateTime until, List<string> netsh) { if (FuseFails) throw new InvalidOperationException("no task scheduler"); Fuses[id] = (until, netsh); }
+        public virtual void FuseSet(string id, DateTime until, List<string> netsh, bool boot) { if (FuseFails) throw new InvalidOperationException("no task scheduler"); Fuses[id] = (until, netsh); }
         public virtual void FuseClear(string id) => Fuses.Remove(id);
         public List<PortEntry> Conns = new List<PortEntry>();
         public virtual List<PortEntry> Tcp() => Conns.ToList();
@@ -65,10 +65,22 @@ namespace NetNow
         {
             foreach (var c in Fuses[id].netsh)
             {
-                string A(string n) { int i = c.IndexOf(n + "=", StringComparison.Ordinal); if (i < 0) return null; i += n.Length + 1; return c[i] == '"' ? c.Substring(i + 1, c.IndexOf('"', i + 1) - i - 1) : c.Substring(i).Split(' ')[0]; }
-                var hit = RuleList.Where(r => r.Name == A("name") && (A("dir") == null || A("dir") == (r.Direction == Dir.In ? "in" : "out")) && (A("program") == null || A("program").Equals(r.App, StringComparison.OrdinalIgnoreCase))).ToList();
+                int cut = c.IndexOf(" new ", StringComparison.Ordinal); string sel = cut < 0 ? c : c.Substring(0, cut), to = cut < 0 ? "" : c.Substring(cut + 4);
+                string V(string from, string n) { var m = System.Text.RegularExpressions.Regex.Match(from, " " + n + "=(\"([^\"]*)\"|[^ ]*)"); return !m.Success ? null : m.Groups[2].Success ? m.Groups[2].Value : m.Groups[1].Value; } string A(string n) => V(sel, n);
+                int Pr(string s) => s == "tcp" ? 6 : s == "udp" ? 17 : s == "any" ? 256 : int.Parse(s); string St(string s) => s == "any" ? "*" : s;
+                void Fill(FwRule r, string s)
+                {
+                    if (V(s, "name") is string nm) r.Name = nm; if (V(s, "dir") is string di) r.Direction = di == "in" ? Dir.In : Dir.Out; if (V(s, "program") is string pg) r.App = pg; if (V(s, "service") is string sv) r.Service = sv; if (V(s, "action") is string ac) r.Allow = ac == "allow"; if (V(s, "enable") is string en) r.Enabled = en == "yes";
+                    if (V(s, "protocol") is string po) r.Protocol = Pr(po); if (V(s, "localport") is string lp) r.LocalPorts = St(lp); if (V(s, "remoteport") is string rp) r.RemotePorts = St(rp); if (V(s, "localip") is string li) r.LocalAddresses = St(li); if (V(s, "remoteip") is string ri) r.RemoteAddresses = St(ri);
+                    if (V(s, "profile") is string pf) r.Profiles = pf == "any" ? 7 : pf.Split(',').Sum(x => x == "domain" ? 1 : x == "private" ? 2 : 4);
+                }
+                var hit = RuleList.Where(r => string.Equals(r.Name, A("name"), StringComparison.OrdinalIgnoreCase) && (A("dir") == null || A("dir") == (r.Direction == Dir.In ? "in" : "out")) && (A("program") == null || A("program").Equals(r.AppFull, StringComparison.OrdinalIgnoreCase)) && (A("protocol") == null || Pr(A("protocol")) == r.Protocol)).ToList();
+                FwProfile PfOf() { var w = c.Split(' ')[2]; return Profs.First(p => p.Type == (w == "domainprofile" ? 1 : w == "privateprofile" ? 2 : w == "publicprofile" ? 4 : 0)); }
                 if (c.StartsWith("advfirewall firewall delete rule ")) foreach (var r in hit) RuleList.Remove(r);
-                else if (c.StartsWith("advfirewall firewall set rule ") && c.EndsWith(" new enable=yes")) foreach (var r in hit) r.Enabled = true;
+                else if (c.StartsWith("advfirewall firewall set rule ") && to != "") foreach (var r in hit) Fill(r, to);
+                else if (c.StartsWith("advfirewall firewall add rule ")) { var r = new FwRule { LocalPorts = "", RemotePorts = "" }; Fill(r, c); RuleList.Add(r); }
+                else if (c.StartsWith("advfirewall set ") && c.Contains(" state ")) PfOf().Enabled = c.EndsWith(" on");
+                else if (c.StartsWith("advfirewall set ") && c.Contains(" firewallpolicy ")) { var v = c.Split(' ')[4].Split(','); PfOf().InboundBlock = v[0] != "allowinbound"; PfOf().OutboundBlock = v[1] == "blockoutbound"; }
                 else throw new InvalidOperationException(c);
             }
             Fuses.Remove(id); Kept();
@@ -106,9 +118,9 @@ namespace NetNow
             if (MiniJson.Obj(J("store.json")) is Dictionary<string, object> s) foreach (var k in s) Store[k.Key] = k.Value as string ?? "";
         }
         void Save() => RuleIo.Save(P("firewall.json"), RuleList);
-        protected override void Kept() { Save(); SaveFuses(); }
+        protected override void Kept() { Save(); SaveFuses(); SaveProfiles(); }
         void SaveFuses() => File.WriteAllText(P("fuses.json"), MiniJson.Write(Fuses.ToDictionary(k => k.Key, k => (object)MiniJson.O("until", (double)k.Value.until.ToUniversalTime().Ticks, "netsh", k.Value.netsh.Select(x => (object)x).ToList()))));
-        public override void FuseSet(string id, DateTime until, List<string> netsh) { base.FuseSet(id, until, netsh); SaveFuses(); }
+        public override void FuseSet(string id, DateTime until, List<string> netsh, bool boot) { base.FuseSet(id, until, netsh, boot); SaveFuses(); }
         public override void FuseClear(string id) { base.FuseClear(id); SaveFuses(); }
         public override void SetSafe(string key, string value) { base.SetSafe(key, value); File.WriteAllText(P("safe.json"), MiniJson.Write(Safe.ToDictionary(k => k.Key, k => (object)k.Value))); }
         public override string Load(string file) => DataFile.Load(P(file));

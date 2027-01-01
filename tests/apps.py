@@ -94,6 +94,7 @@ try:
     c, o, e = cli('allow', 'alpha', '--dry-run'); ok(c == 0 and o['changed'] == 0 and not rules(), 'dry run writes nothing', o)
     c, o, e = cli('allow', 'alpha', '--from', 'any'); ok(c == 1 and not rules(), 'opening to the internet needs --yes', (c, o, e))
     c, o, e = cli('allow', 'alpha'); r = rules(); ok(c == 0 and len(r) == 1 and r[0]['remoteAddresses'] == 'LocalSubnet' and r[0]['profiles'] == 2 and r[0]['localPorts'] == str(p1) and r[0]['program'] == alpha, 'allow = same network, private profile, this program and port', r)
+    life = lambda *x: subprocess.run([os.path.join(nn, 'FireGuard.exe'), 'lifeline', *x], env=env, capture_output=True, creationflags=0x08000000, timeout=60); life('add', r[0]['program']); c, o, e = cli('block', 'alpha', '--port', p1); ok(c == 3 and rules() == r, 'a program to keep connected is not blocked without --force', (c, o, e)); life('remove', r[0]['program'])
     c, o, e = cli('block', 'alpha', '--port', p1); r = rules(); ok(c == 0 and len(r) == 1 and r[0]['action'] == 'block', 'block replaces it', r)
     c, o, e = cli('allow', 'alpha', '--port', 1); ok(c == 1, 'unknown port is refused')
     # 포트 바꾸기

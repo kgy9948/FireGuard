@@ -14,7 +14,7 @@ namespace NetNow
         {
             bool json = Cli.Json;
             string port = Cli.Opt(a, "--port"), profile = Cli.Opt(a, "--profile"), from = Cli.Opt(a, "--from");
-            bool udp = Cli.Flag(a, "--udp"), dry = Cli.Flag(a, "--dry-run"), all = Cli.Flag(a, "--all"), router = Cli.Flag(a, "--router"), remove = Cli.Flag(a, "--remove");
+            bool udp = Cli.Flag(a, "--udp"), dry = Cli.Flag(a, "--dry-run"), all = Cli.Flag(a, "--all"), router = Cli.Flag(a, "--router"), remove = Cli.Flag(a, "--remove"), force = Cli.Flag(a, "--force");
             string sub = a.Count > 0 ? a[0].ToLowerInvariant() : "list"; if (a.Count > 0) a.RemoveAt(0);
             var bad = a.FirstOrDefault(x => x.StartsWith("--")); if (bad != null) { Cli.Err(I18n.F("알 수 없는 옵션: {0}", bad)); return 2; }
             var src = NowApps.Src;
@@ -77,6 +77,9 @@ namespace NetNow
                         if (!src.CanEdit) { Cli.Err(I18n.T("관리자 권한이 필요합니다 (관리자 터미널에서 실행)")); return 1; }
                         // 인터넷까지 여는 것은 조용히 하지 않음
                         if (sub == "allow" && from == "any" && !Cli.Yes && !(!Console.IsInputRedirected && Cli.Confirm(I18n.T("집 밖(인터넷)에서 오는 접속도 방화벽이 들여보냅니다. 계속할까요?")))) { Cli.Err(I18n.T("바꾸지 않았습니다. 정말 열려면 --yes 를 붙이세요.")); return 1; }
+                        // 원격 접속이 끊길 만한 일은 다른 명령과 같이 --force 없이는 하지 않음
+                        var risks = Guard.Check(plan.ToSet(I18n.T("Now 앱 포트 규칙 바꾸기")), src); foreach (var r in risks) Cli.Err((r.Level >= 2 ? "⚠ " : "※ ") + r.Text);
+                        if (Guard.Danger(risks) && !force) { Cli.Err(I18n.T("바꾸지 않았습니다. 끊겨도 괜찮으면 --force 를 붙이세요.")); return 3; }
                         NowApps.Apply(plan, src);
                     }
                     if (json) Cli.JsonOut(MiniJson.O("ok", true, "dryRun", dry, "changed", dry ? 0.0 : plan.Add.Count + plan.Remove.Count + plan.Disable.Count + plan.Enable.Count, "plan", plan.Lines().Select(t => (object)t).ToList(), "notes", plan.Notes.Distinct().Select(t => (object)t).ToList()));

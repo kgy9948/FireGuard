@@ -29,7 +29,7 @@ namespace NetNow
         {
             if (text == null) { try { File.Delete(path); } catch { } return; }
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            string tmp = path + "." + System.Diagnostics.Process.GetCurrentProcess().Id + ".tmp"; File.WriteAllText(tmp, text, new UTF8Encoding(false));
+            string tmp = path + "." + Guid.NewGuid().ToString("N").Substring(0, 12) + ".tmp"; var b = new UTF8Encoding(false).GetBytes(text); using (var f = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { f.Write(b, 0, b.Length); f.Flush(true); }   // 바꿔 끼우기 전에 디스크까지: 전원이 나가도 빈 파일이 되지 않게
             if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);
         }
         public static object Json(string text) { if (string.IsNullOrEmpty(text)) return null; try { return MiniJson.Parse(text); } catch { return null; } }
@@ -49,7 +49,7 @@ namespace NetNow
                 if (bits < 0) return x; return bits == (ip.Contains(":") ? 128 : 32) ? ip : ip + "/" + bits;
             }).OrderBy(x => x, StringComparer.Ordinal));
         }
-        static int Prof(int p) => (p & 7) == 7 ? 7 : p & 7;
+        static int Prof(int p) => (p & 7) == 0 ? 7 : p & 7;   // 적지 않으면 모든 프로필
         /// <summary>켜짐 · 설명을 뺀 나머지가 모두 같으면 같은 글자</summary>
         public static string Key(FwRule r) => string.Join("|", r.Name, (int)r.Direction, r.Allow ? "a" : "b", r.Protocol, Fw.Expand(r.App).ToLowerInvariant(), (r.Service ?? "").ToLowerInvariant(), Ports(r, r.LocalPorts), Ports(r, r.RemotePorts), Addr(r.LocalAddresses), Addr(r.RemoteAddresses), Prof(r.Profiles), r.Package);
         /// <summary>기억해 둔 규칙이 지금 목록의 어느 것인지 (없으면 null). 같은 것이 여럿이면 설명 · 켜짐까지 같은 것 먼저</summary>
@@ -88,7 +88,7 @@ namespace NetNow
             }
         }
 
-        static string D(FwRule r) => $"{r.Name}  [{(r.Direction == Dir.In ? I18n.T("들어오는") : I18n.T("나가는"))} · {(r.Allow ? I18n.T("허용") : I18n.T("차단"))} · {r.AppText} · {(r.Protocol == 256 ? I18n.T("모든 포트") : r.ProtocolText + " " + r.PortsText)} · {((r.Profiles & 7) == 7 ? I18n.T("모든 네트워크") : r.ProfilesText)} · {NowApps.RemoteText(r)}]";
+        static string D(FwRule r) => $"{Odd.Clean(r.Name)}  [{(r.Direction == Dir.In ? I18n.T("들어오는") : I18n.T("나가는"))} · {(r.Allow ? I18n.T("허용") : I18n.T("차단"))} · {r.AppText} · {(r.Protocol == 256 ? I18n.T("모든 포트") : r.ProtocolText + " " + r.PortsText)} · {((r.Profiles & 7) == 7 ? I18n.T("모든 네트워크") : r.ProfilesText)} · {NowApps.RemoteText(r)}]";
         /// <summary>사람이 읽는 한 줄 (고치기는 바뀐 칸마다 전 → 후)</summary>
         public string Line()
         {
@@ -101,12 +101,12 @@ namespace NetNow
                 case "update":
                 {
                     var l = new List<string>(); string Any(string s) => string.IsNullOrEmpty(s) || s == "*" ? I18n.T("모두") : s;
-                    void X(string what, string a, string b) { if (a != b) l.Add(I18n.T(what) + " " + a + " → " + b); }
+                    void X(string what, string a, string b) { if (a != b) l.Add(I18n.T(what) + " " + Odd.Clean(a) + " → " + Odd.Clean(b)); }
                     X("이름", Before.Name, After.Name); X("방향", Before.Direction == Dir.In ? I18n.T("들어오는") : I18n.T("나가는"), After.Direction == Dir.In ? I18n.T("들어오는") : I18n.T("나가는"));
                     X("동작", Before.Allow ? I18n.T("허용") : I18n.T("차단"), After.Allow ? I18n.T("허용") : I18n.T("차단")); X("프로그램", Any(Before.App), Any(After.App)); X("프로토콜", Before.ProtocolText, After.ProtocolText);
                     X("이 PC 포트", Any(Before.LocalPorts), Any(After.LocalPorts)); X("상대 포트", Any(Before.RemotePorts), Any(After.RemotePorts)); X("상대 주소", Any(RuleId.Addr(Before.RemoteAddresses)), Any(RuleId.Addr(After.RemoteAddresses)));
                     X("프로필", Before.ProfilesText, After.ProfilesText); X("켜짐", Before.Enabled ? "●" : "○", After.Enabled ? "●" : "○"); X("설명", Before.Description, After.Description);
-                    return "✎ " + I18n.T("고치기") + ": " + Before.Name + (l.Count == 0 ? "" : "  (" + string.Join(" · ", l) + ")");
+                    return "✎ " + I18n.T("고치기") + ": " + Odd.Clean(Before.Name) + (l.Count == 0 ? "" : "  (" + string.Join(" · ", l) + ")");
                 }
                 case "profile": return "◆ " + I18n.F("'{0}' 프로필의 방화벽", Fw.ProfileName(Profile)) + ": " + (Was ? I18n.T("켜짐") : I18n.T("꺼짐")) + " → " + (On ? I18n.T("켜짐") : I18n.T("꺼짐"));
                 default: return "◆ " + I18n.F("'{0}' 프로필에서 규칙이 없는 {1} 연결", Fw.ProfileName(Profile), Dir == Dir.In ? I18n.T("들어오는") : I18n.T("나가는")) + ": " + (Was ? I18n.T("차단") : I18n.T("허용")) + " → " + (On ? I18n.T("차단") : I18n.T("허용"));
@@ -156,11 +156,13 @@ namespace NetNow
         // 창 · 명령줄 · 저절로 켜진 FireGuard 가 동시에 바꾸지 않게
         static IDisposable Lock(INowSource src)
         {
-            var m = new Mutex(false, @"Global\FireGuard.change" + (src is SimSource s ? ".sim" + s.Mark : src.Simulated ? ".mem" + src.GetHashCode() : ""));
+            var m = src.Simulated ? new Mutex(false, @"Local\FireGuard.change" + (src is SimSource s ? ".sim" + s.Mark : ".mem" + src.GetHashCode())) : RealLock();
             bool got; try { got = m.WaitOne(20000); } catch (AbandonedMutexException) { got = true; }
             if (!got) { m.Dispose(); throw new InvalidOperationException(I18n.T("다른 FireGuard 가 방화벽을 바꾸는 중입니다. 잠시 뒤 다시 하세요.")); }
             return new Unlock { M = m };
         }
+        // 전용 이름 공간을 못 만드는 PC 에서도 규칙은 바꿀 수 있어야 하므로 (되돌리기 포함), 그때만 예전 잠금으로
+        static Mutex RealLock() { try { return OwnNamespace.Mutex("change", OwnNamespace.Admins); } catch (Exception ex) { Kit.Log("관리자 잠금을 만들지 못해 보통 잠금을 씀: " + ex.Message); return new Mutex(false, @"Global\FireGuard.change"); } }
         sealed class Unlock : IDisposable { public Mutex M; public void Dispose() { try { M.ReleaseMutex(); } catch { } M.Dispose(); } }
 
         static void One(Change c, List<FwRule> rules, INowSource src)
@@ -178,6 +180,21 @@ namespace NetNow
             }
         }
 
+        /// <summary>이미 그 상태인 것을 뺌</summary>
+        internal static void Prune(ChangeSet set, List<FwRule> rules, List<FwProfile> profs)
+        {
+            // 같은 규칙을 만들고 지우는 것이 함께 들어 있으면 (다시 허용하기) 둘 다 뺌
+            foreach (var i in set.Items.Where(i => i.Kind == "add").ToList())
+                if (RuleId.Find(rules, i.After) is FwRule had && had.Enabled == i.After.Enabled && had.Description == i.After.Description && set.Items.FirstOrDefault(x => x.Kind == "remove" && ReferenceEquals(RuleId.Find(rules, x.Before), had)) is Change gone) { set.Items.Remove(i); set.Items.Remove(gone); }
+            set.Items.RemoveAll(i =>
+            {
+                if (i.Kind == "add") return RuleId.Find(rules, i.After) is FwRule same && same.Enabled == i.After.Enabled && same.Description == i.After.Description;
+                if (i.Kind == "enable" || i.Kind == "disable") return RuleId.Find(rules, i.Before) is FwRule x && x.Enabled == (i.Kind == "enable");
+                var p = profs?.FirstOrDefault(x => x.Type == i.Profile);
+                return p != null && (i.Kind == "profile" && p.Enabled == i.On || i.Kind == "default" && (i.Dir == Dir.In ? p.InboundBlock : p.OutboundBlock) == i.On);
+            });
+        }
+
         /// <summary>
         /// 묶음을 실행. 하나라도 실패하면 한 일을 되돌리고 예외를 던진다. 이미 그 상태인 것은 빼고, 바꿀 것이 없으면 아무것도 적지 않고 false.
         /// </summary>
@@ -187,17 +204,8 @@ namespace NetNow
             {
                 Recover(src, false);
                 var rules = src.Rules(); var profs = set.Items.Any(i => i.Profile != 0) ? src.Profiles() : null;
-                // 같은 규칙을 만들고 지우는 것이 함께 들어 있으면 (다시 허용하기) 둘 다 뺌
-                foreach (var i in set.Items.Where(i => i.Kind == "add").ToList())
-                    if (RuleId.Find(rules, i.After) is FwRule had && had.Enabled == i.After.Enabled && had.Description == i.After.Description && set.Items.FirstOrDefault(x => x.Kind == "remove" && ReferenceEquals(RuleId.Find(rules, x.Before), had)) is Change gone) { set.Items.Remove(i); set.Items.Remove(gone); }
-                set.Items.RemoveAll(i =>
-                {
-                    if (i.Kind == "add") return RuleId.Find(rules, i.After) is FwRule same && same.Enabled == i.After.Enabled && same.Description == i.After.Description;
-                    if (i.Kind == "enable" || i.Kind == "disable") return RuleId.Find(rules, i.Before) is FwRule x && x.Enabled == (i.Kind == "enable");
-                    var p = profs?.FirstOrDefault(x => x.Type == i.Profile);
-                    return i.Kind == "profile" && p.Enabled == i.On || i.Kind == "default" && (i.Dir == Dir.In ? p.InboundBlock : p.OutboundBlock) == i.On;
-                });
-                if (set.Items.Count == 0) return false;
+                Prune(set, rules, profs); if (set.Items.Count == 0) return false;
+                Points.Before(set, rules, src);
                 foreach (var i in set.Items.Where(i => i.Kind == "remove")) if (RuleId.Find(rules, i.Before) is FwRule live) i.Before.Extra = src.Extras(live);
                 set.Time = Clock.Now; if (set.Id == "") set.Id = NewId();
                 src.SetSafe(Pending + ".step", "0"); src.SetSafe(Pending, MiniJson.Write(set.ToObj()));
@@ -211,7 +219,7 @@ namespace NetNow
                 }
                 foreach (var c in set.Items) Reasons.Follow(c, set.Why, src);
                 if (log) Append(set, src);
-                Forget(src);
+                Forget(src); Points.Own(set.Items, src);
                 Kit.Log("방화벽: " + set.Title + " (" + set.Items.Count + ")");
             }
             try { Done?.Invoke(); } catch { }
@@ -256,24 +264,6 @@ namespace NetNow
             }
         }
 
-        // ── 지켜보며 바꾸기: 원격 접속이 끊길 만한 일은, 바꾼 뒤 '그대로 둠'을 누르지 않으면 되돌림 (화면 해상도를 바꿀 때처럼) ──
-        const string Trial = "trial"; public const int TrialSec = 30;
-        public static bool CommitTrial(ChangeSet set, INowSource src, Action run = null)
-        {
-            if (set.Id == "") set.Id = NewId();
-            src.SetSafe(Trial, set.Id + "|" + Clock.Now.AddSeconds(TrialSec).ToString("o"));
-            try { if (run != null) { run(); return true; } if (Commit(set, src)) return true; KeepTrial(src); return false; } catch { KeepTrial(src); throw; }
-        }
-        public static void KeepTrial(INowSource src) => src.SetSafe(Trial, null);
-        /// <summary>대답을 못 받은 채 시간이 지났으면 되돌림 (앱이 도중에 꺼졌다가 다시 켜진 때도). 되돌린 제목</summary>
-        public static string TrialSweep(INowSource src, bool now = false)
-        {
-            var p = src.GetSafe(Trial).Split('|'); if (p.Length != 2) return null; var until = TempAllow.T(p[1]);
-            if (!now && Clock.Now < until.AddSeconds(5) && until - Clock.Now < TimeSpan.FromMinutes(5)) return null;
-            var s = History(src).LastOrDefault(x => x.Id == p[0] && !x.Undone); KeepTrial(src); if (s == null) return null;
-            Undo(s, src, "auto"); return s.Title;
-        }
-
         // ── 기록 ──
         public static List<ChangeSet> History(INowSource src) => (MiniJson.Arr(DataFile.Json(src.Load(File_))) ?? new List<object>()).Select(ChangeSet.FromObj).Where(x => x != null).ToList();
         static void Append(ChangeSet s, INowSource src) { var l = History(src); l.RemoveAll(x => x.Id == s.Id); l.Add(s); Store(l, src); }
@@ -303,7 +293,45 @@ namespace NetNow
             if (s.Kind.StartsWith("temp:")) { if (TempAllow.List(src).Any(t => t.Id == s.Kind.Substring(5))) { TempAllow.End(s.Kind.Substring(5), src, I18n.T("직접 끝냄")); return true; } }
             if (s.Kind.StartsWith("situation:") && Situations.Now(src) is SituationOn on && on.Set.Id == s.Id) { Situations.End(src, I18n.T("직접 끝냄")); return true; }
             var u = PlanUndo(s, src.Rules(), new List<string>()); u.By = by;
-            bool ok = Commit(u, src); MarkUndone(s.Id, src); return ok;
+            bool ok = Commit(u, src); MarkUndone(s.Id, src); Points.Own(Enumerable.Reverse(s.Items).Select(c => c.Reverse()), src);   // Windows 작업이 먼저 되돌려 놓았어도 '본 모습'은 맞춰 둠
+            return ok;
+        }
+    }
+
+    /// <summary>
+    /// 관리자끼리만 쓰는 잠금. 이름만 아는 보통 프로그램이 같은 이름의 잠금을 먼저 잡고 놓지 않아 규칙을 바꾸거나 되돌리지 못하게 하는 일을 막음
+    /// (그 권한이 있는 프로세스만 들어올 수 있는 Windows 의 전용 이름 공간)
+    /// </summary>
+    static class OwnNamespace
+    {
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateBoundaryDescriptorW(string name, uint flags);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)] static extern bool AddSIDToBoundaryDescriptor(ref IntPtr d, byte[] sid);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern void DeleteBoundaryDescriptor(IntPtr d);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)] static extern IntPtr CreatePrivateNamespaceW(ref Sa sa, IntPtr d, string alias);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)] static extern IntPtr OpenPrivateNamespaceW(IntPtr d, string alias);
+        struct Sa { public int Size; public IntPtr Sd; public int Inherit; }
+        public static readonly System.Security.Principal.SecurityIdentifier Admins = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid, null);
+        static readonly Dictionary<string, IntPtr> Open = new Dictionary<string, IntPtr>();
+        public static Mutex Mutex(string name, System.Security.Principal.SecurityIdentifier who)
+        {
+            string alias = "FireGuard." + who.Value.Replace('-', '_');
+            lock (Open)
+                if (!Open.ContainsKey(alias))
+                {
+                    var sid = new byte[who.BinaryLength]; who.GetBinaryForm(sid, 0); var d = CreateBoundaryDescriptorW("NAMU.LABS.FireGuard", 0);
+                    try
+                    {
+                        if (d == IntPtr.Zero || !AddSIDToBoundaryDescriptor(ref d, sid)) throw new System.ComponentModel.Win32Exception();
+                        var raw = new System.Security.AccessControl.RawSecurityDescriptor("D:P(A;;GA;;;SY)(A;;GA;;;" + who.Value + ")"); var b = new byte[raw.BinaryLength]; raw.GetBinaryForm(b, 0); var h = IntPtr.Zero;
+                        var pin = System.Runtime.InteropServices.GCHandle.Alloc(b, System.Runtime.InteropServices.GCHandleType.Pinned);
+                        try { var sa = new Sa { Sd = pin.AddrOfPinnedObject() }; sa.Size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Sa)); for (int i = 0; i < 3 && h == IntPtr.Zero; i++) { h = CreatePrivateNamespaceW(ref sa, d, alias); if (h == IntPtr.Zero) h = OpenPrivateNamespaceW(d, alias); } if (h == IntPtr.Zero) throw new System.ComponentModel.Win32Exception(); }
+                        finally { pin.Free(); }
+                        Open[alias] = h;
+                    }
+                    finally { if (d != IntPtr.Zero) DeleteBoundaryDescriptor(d); }
+                }
+            var ms = new System.Security.AccessControl.MutexSecurity(); ms.AddAccessRule(new System.Security.AccessControl.MutexAccessRule(who, System.Security.AccessControl.MutexRights.FullControl, System.Security.AccessControl.AccessControlType.Allow));
+            return new Mutex(false, alias + "\\" + name, out _, ms);
         }
     }
 

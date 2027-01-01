@@ -19,7 +19,7 @@ namespace NetNow
         public static readonly TimeSpan Max = TimeSpan.FromHours(24);
 
         // netsh 와 작업 스케줄러에 그대로 넘겨도 안전한 글자만 (따옴표 · % · $( 는 안 됨)
-        internal static bool Plain(string s) => !string.IsNullOrEmpty(s) && s.Length < 260 && !Regex.IsMatch(s, "[\"%$|<>\\r\\n\\t]") && !s.EndsWith("\\");
+        internal static bool Plain(string s) => !string.IsNullOrEmpty(s) && s.Length < 260 && !Regex.IsMatch(s, "[\"%$|<>\\r\\n\\t]") && !s.EndsWith("\\") && !s.Trim().Equals("all", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
         /// exe 가 port 로 들어오는 연결을 받게 하는 계획 (port 0 = 이 프로그램의 모든 포트). FireGuard 가 만든 이 프로그램의 차단 규칙은 그동안만 끈다.
@@ -64,7 +64,7 @@ namespace NetNow
         public static void Start(ChangeSet set, DateTime until, INowSource src)
         {
             if (set.Items.Any(c => c.Kind != "add" && c.Kind != "disable" || !Plain((c.After ?? c.Before).Name))) throw new InvalidOperationException("name");
-            try { src.FuseSet(set.Id, until, Closing(set)); }
+            try { src.FuseSet(set.Id, until, Closing(set), true); }
             catch (Exception ex) { throw new InvalidOperationException(I18n.T("시간이 되면 닫아 줄 Windows 작업을 만들지 못해 열지 않았습니다.") + " " + ex.GetBaseException().Message, ex); }
             var t = new TempOpen { Id = set.Id, Title = set.Title, Since = Clock.Now, Until = until, Set = set };
             try { Store(List(src).Concat(new[] { t }), src); Changes.Commit(set, src); }
@@ -91,7 +91,7 @@ namespace NetNow
             set.Title = I18n.F("닫음: {0} — {1}", t.Title, how);
             foreach (var r in rules.Where(r => r.Mine && (r.Description ?? "").StartsWith(Tag + id + " ", StringComparison.Ordinal))) set.Items.Add(Change.Remove(r));
             foreach (var c in t.Set.Items.Where(c => c.Kind == "disable")) { var live = RuleId.Find(rules, c.Before); if (live != null && !live.Enabled) set.Items.Add(Change.Enable(live, true)); }
-            Changes.Commit(set, src);
+            Changes.Commit(set, src); Points.Own(t.Set.Items.Where(c => c.Kind == "disable").Select(c => c.Reverse()), src);   // Windows 가 먼저 닫았으면 위에서는 할 일이 없었음
             Store(List(src).Where(x => x.Id != id), src);
             try { src.FuseClear(id); } catch (Exception ex) { Kit.Log("닫기 작업 치우기 실패: " + ex.Message); }   // 남아 있어도 없는 규칙을 지우려 할 뿐
         }
@@ -116,13 +116,14 @@ namespace NetNow
     {
         const string Folder = "NAMU.LABS"; static string TaskName(string id) => "FireGuard close " + id;
         static string E(string s) => SecurityElement.Escape(s);
-        public static string Xml(string id, DateTime until, List<string> netsh)
+        /// <param name="boot">PC 를 다시 시작하면 시각 전이라도 함 (연 것을 닫기 · 시험 되돌리기). 막은 것을 푸는 일은 시각이 지나야만</param>
+        public static string Xml(string id, DateTime until, List<string> netsh, bool boot = true)
         {
             string sys = Environment.GetFolderPath(Environment.SpecialFolder.System);
             string Exec(string exe, string args) => "<Exec><Command>" + E(Path.Combine(sys, exe)) + "</Command><Arguments>" + E(args) + "</Arguments></Exec>";
             return "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n" +
-                "  <RegistrationInfo><Author>NAMU.LABS</Author><Description>" + E("FireGuard — closes a temporary firewall opening (" + id + ") at its end time or when the computer starts, then removes itself") + "</Description></RegistrationInfo>\r\n" +
-                "  <Triggers><TimeTrigger><StartBoundary>" + until.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'") + "</StartBoundary><Enabled>true</Enabled></TimeTrigger><BootTrigger><Enabled>true</Enabled></BootTrigger></Triggers>\r\n" +
+                "  <RegistrationInfo><Author>NAMU.LABS</Author><Description>" + E("FireGuard — ends a temporary firewall change (" + id + ") at its end time" + (boot ? " or when the computer starts" : "") + ", then removes itself") + "</Description></RegistrationInfo>\r\n" +
+                "  <Triggers><TimeTrigger><StartBoundary>" + until.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'") + "</StartBoundary><Enabled>true</Enabled></TimeTrigger>" + (boot ? "<BootTrigger><Enabled>true</Enabled></BootTrigger>" : "") + "</Triggers>\r\n" +
                 "  <Principals><Principal id=\"Author\"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>\r\n" +
                 "  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><AllowHardTerminate>true</AllowHardTerminate><StartWhenAvailable>true</StartWhenAvailable>" +
                 "<RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable><IdleSettings><StopOnIdleEnd>false</StopOnIdleEnd><RestartOnIdle>false</RestartOnIdle></IdleSettings><AllowStartOnDemand>true</AllowStartOnDemand><Enabled>true</Enabled><Hidden>false</Hidden><RunOnlyIfIdle>false</RunOnlyIfIdle>" +
@@ -133,11 +134,11 @@ namespace NetNow
         static object Root() { var s = Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("0f87369f-a4e5-4cfc-bd3e-73e6154572dd"))); Call(s, "Connect"); return Call(s, "GetFolder", "\\"); }
         /// <summary>(시험) 작업 스케줄러에게 XML 이 맞는지만 물어봄 (TASK_VALIDATE_ONLY — 등록하지 않음). 맞으면 null</summary>
         public static string Validate(string xml) { try { Call(Root(), "RegisterTask", "FireGuard validate", xml, 1, null, null, 5, null); return null; } catch (Exception ex) { return ex.Message; } }
-        public static void Register(string id, DateTime until, List<string> netsh)
+        public static void Register(string id, DateTime until, List<string> netsh, bool boot = true)
         {
             var root = Root(); object dir;
             try { dir = Call(root, "GetFolder", "\\" + Folder); } catch { dir = Call(root, "CreateFolder", Folder, Type.Missing); }
-            Call(dir, "RegisterTask", TaskName(id), Xml(id, until, netsh), 6, null, null, 5, null);   // 6 = 만들기 · 덮어쓰기, 5 = 서비스 계정
+            Call(dir, "RegisterTask", TaskName(id), Xml(id, until, netsh, boot), 6, null, null, 5, null);   // 6 = 만들기 · 덮어쓰기, 5 = 서비스 계정
         }
         public static void Delete(string id)
         {

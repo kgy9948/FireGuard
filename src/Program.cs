@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 using System.Linq;
 using NowKit;
 
@@ -21,7 +22,7 @@ namespace NetNow
                 Auto = new AutoStartSpec
                 {
                     Testing = true,
-                    Notes = { ["normal"] = "보기 전용입니다. 규칙을 바꾸거나 시간이 지난 일시 차단을 풀 수 없습니다.", ["admin-quiet"] = "확인 창 없이 켜져 규칙을 바로 바꿀 수 있고, 시간이 지난 일시 차단도 제때 풉니다 (지금 한 번만 확인).", ["admin-notify"] = "위와 같고, 켜졌다고 알림을 한 번 보여 줍니다.", ["admin-uac"] = "허용하면 규칙까지 바꿀 수 있습니다. 취소하면 켜지지 않습니다." },
+                    Notes = { ["normal"] = "보기 전용입니다. 규칙을 바꾸거나 밖에서 바뀐 규칙을 찾을 수 없습니다.", ["admin-quiet"] = "확인 창 없이 켜져 규칙을 바로 바꿀 수 있고, 밖에서 바뀐 규칙도 찾아 둡니다 (지금 한 번만 확인).", ["admin-notify"] = "위와 같고, 켜졌다고 알림을 한 번 보여 줍니다.", ["admin-uac"] = "허용하면 규칙까지 바꿀 수 있습니다. 취소하면 켜지지 않습니다." },
                     NoBoot = "만들어 둔 방화벽 규칙은 FireGuard 를 켜지 않아도 Windows 가 부팅 때부터 지킵니다. 그래서 이 방식은 필요 없습니다.", OldRun = a => "admin-uac",
                 },
             };
@@ -45,7 +46,7 @@ namespace NetNow
         static void Leave()
         {
             var src = NowApps.Src; if (!src.CanEdit) return;
-            foreach (var f in new Action[] { () => Changes.Recover(src), () => { foreach (var t in TempAllow.List(src)) TempAllow.End(t.Id, src, I18n.T("FireGuard 를 지움")); }, () => Situations.End(src, I18n.T("FireGuard 를 지움")), () => Changes.KeepTrial(src) })
+            foreach (var f in new Action[] { () => Changes.Recover(src), () => { foreach (var t in TempAllow.List(src)) TempAllow.End(t.Id, src, I18n.T("FireGuard 를 지움")); }, () => Situations.End(src, I18n.T("FireGuard 를 지움")), () => Trials.Keep(src), () => Points.DeleteAll(src) })
                 try { f(); } catch (Exception ex) { Kit.Log("제거 전 정리 실패: " + ex.GetBaseException().Message); }
         }
 
@@ -88,21 +89,22 @@ namespace NetNow
                             && (app == null || r.App.IndexOf(app, StringComparison.OrdinalIgnoreCase) >= 0)
                             && (find == null || r.Name.IndexOf(find, StringComparison.OrdinalIgnoreCase) >= 0 || r.App.IndexOf(find, StringComparison.OrdinalIgnoreCase) >= 0)).ToList();
                         if (json) { Cli.Out(MiniJson.Write(list.Select(r => (object)MiniJson.O("name", r.Name, "enabled", r.Enabled, "direction", r.Direction == Dir.In ? "in" : "out", "action", r.Allow ? "allow" : "block", "program", r.App, "service", r.Service, "protocol", r.ProtocolText, "localPorts", r.LocalPorts, "remotePorts", r.RemotePorts, "reason", Reasons.Of(r), "remoteAddresses", r.RemoteAddresses, "profiles", r.ProfilesText, "group", r.Group)).ToList())); return 0; }
-                        foreach (var r in list) Cli.Out($"{(r.Enabled ? "●" : "○")} {(r.Direction == Dir.In ? "IN " : "OUT")} {(r.Allow ? I18n.T("허용") : I18n.T("차단"))}  {r.Name}  [{r.AppText} · {r.ProtocolText} {r.PortsText} · {r.ProfilesText}]");
+                        foreach (var r in list) Cli.Out($"{(r.Enabled ? "●" : "○")} {(r.Direction == Dir.In ? "IN " : "OUT")} {(r.Allow ? I18n.T("허용") : I18n.T("차단"))}  {r.ShowName}  [{r.AppText} · {r.ProtocolText} {r.PortsText} · {r.ProfilesText}]");
                         Cli.Out(I18n.F("{0}개", list.Count));
                         return 0;
                     }
                     case "block": case "allow":
                     {
-                        if (a.Count == 0) { Cli.Err($"fireguard {cmd} <{I18n.T("프로그램 경로")}|{I18n.T("포트")}> [--in|--out] [--udp]"); return 2; }
-                        bool isPort = a[0].All(c => char.IsDigit(c) || c == '-' || c == ',');
+                        if (a.Count == 0 || a[0].Trim() == "") { Cli.Err($"fireguard {cmd} <{I18n.T("프로그램 경로")}|{I18n.T("포트")}> [--in|--out] [--udp]"); return 2; }
+                        bool isPort = a[0].All(c => char.IsDigit(c) || c == '-' || c == ','); if (isPort && !PortList(a[0])) { Cli.Err(I18n.T("포트는 80 · 80,443 · 5000-5010 처럼 적으세요 (1 ~ 65535)")); return 2; }
                         var dirs = argv.Contains("--out") ? new[] { Dir.Out } : argv.Contains("--in") ? new[] { Dir.In } : isPort ? new[] { Dir.In } : new[] { Dir.In, Dir.Out };
                         var set = new ChangeSet { Title = "" };
+                        string exe = isPort ? "" : Exe(a[0]);
                         foreach (var d in dirs)
                         {
                             var r = new FwRule { Direction = d, Allow = cmd == "allow", Enabled = true };
                             if (isPort) { r.Protocol = argv.Contains("--udp") ? 17 : 6; r.LocalPorts = a[0]; r.Name = Opt("--name") ?? $"FireGuard: {(r.Allow ? "allow" : "block")} {r.ProtocolText} {a[0]}"; }
-                            else { r.App = System.IO.Path.GetFullPath(a[0]); r.Name = Opt("--name") ?? $"FireGuard: {(r.Allow ? "allow" : "block")} {System.IO.Path.GetFileName(r.App)} ({(d == Dir.In ? "in" : "out")})"; }
+                            else { r.App = exe; r.Name = Opt("--name") ?? $"FireGuard: {(r.Allow ? "allow" : "block")} {System.IO.Path.GetFileName(r.App)} ({(d == Dir.In ? "in" : "out")})"; }
                             r.Group = Fw.MyGroup; set.Add(r); set.Title = I18n.F(r.Allow ? "{0} 허용" : "{0} 차단", isPort ? r.ProtocolText + " " + a[0] : System.IO.Path.GetFileName(r.App));
                         }
                         int code = CareCli.Commit(set, argv); if (code == 0 && !json && !argv.Contains("--dry-run")) foreach (var i in set.Items) Cli.Out(I18n.F("규칙을 만들었습니다: {0}", i.After.Name));
@@ -160,14 +162,15 @@ namespace NetNow
                             Cli.Out(errs.Count == 0 ? I18n.T("실험실을 모두 되돌렸습니다. 네트워크 설정은 Windows 를 다시 시작하면 원래대로 적용됩니다.") : I18n.T("일부 값을 되돌리지 못했습니다. 다시 시도하세요."));
                             return errs.Count == 0 ? 0 : 1;
                         }
-                        foreach (var k in new[] { Labs.ListenAlert, Labs.ConnLog, Labs.Rewind, Labs.Practice, Labs.TempBlock, Labs.BlockedLog, Labs.Quality }) Cli.Out($"{(Labs.On(k) ? "●" : "○")} lab.{k}");
+                        foreach (var k in new[] { Labs.ListenAlert, Labs.ConnLog, Labs.Rewind, Labs.Practice, Labs.BlockedLog, Labs.Quality }) Cli.Out($"{(Labs.On(k) ? "●" : "○")} lab.{k}");
                         foreach (var t in Tweaks.All) { int n = Tweaks.AppliedCount(t.Key); Cli.Out($"{(n > 0 ? "●" : "○")} lab.{t.Key}  ⚙ {I18n.T(t.Title)}{(n > 0 ? "  — " + I18n.F("바뀐 값 {0}개", n) : "")}"); }
                         return 0;
                     }
                     case "apps": return NowCli.Run(a);
-                    case "today": case "temp": case "situation": case "history": case "note": case "rewind": case "practice": return CareCli.Run(cmd, a, argv);
+                    case "today": case "temp": case "situation": case "history": case "note": case "rewind": case "practice": case "trial": case "ask": case "check": case "points": case "outside": case "lifeline": return CareCli.Run(cmd, a, argv);
                     case "selftest-measure": return CareTests.Measure(a.Count > 0 ? int.Parse(a[0]) : 60, s => Cli.Out(s));
                     case "selftest-care": return CareTests.Run(s => Cli.Out(s), a);
+                    case "selftest-wall": return WallTests.Run(s => Cli.Out(s));
                     case "selftest-apps": return NowTests.Run(s => Cli.Out(s));
                     case "selftest-tweaks": return Tweaks.SelfTest(s => Cli.Out(s));
                     case "selftest": return SelfTest(Opt("--out"));
@@ -179,6 +182,11 @@ namespace NetNow
             }
             catch (Exception ex) { Cli.Err(ex.GetBaseException().Message); return 1; }
         }
+
+        /// <summary>"80" · "80,443" · "5000-5010"</summary>
+        internal static bool PortList(string s) => s.Split(',').All(p => { var x = p.Split('-'); return x.Length <= 2 && x.All(y => int.TryParse(y, NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n >= 1 && n <= 65535) && (x.Length == 1 || int.Parse(x[0]) <= int.Parse(x[1])); });
+        /// <summary>명령줄의 프로그램 경로. 없는 파일이면 알리기만 함 (나중에 깔 프로그램일 수 있음)</summary>
+        internal static string Exe(string s) { string f = System.IO.Path.GetFullPath(s); if (!System.IO.File.Exists(f)) Cli.Err(I18n.F("※ 그 프로그램 파일이 없습니다. 경로를 확인하세요: {0}", f)); return f; }
 
         /// <summary>(개발 · 관리자) 꺼진 시험 규칙을 만들고 → 고치고 → 켜고 끄고 → 지운 뒤, 단계마다 방화벽에서 다시 읽어 확인</summary>
         static int SelfTest(string outFile)

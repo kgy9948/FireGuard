@@ -299,7 +299,7 @@ namespace NetNow
         /// <summary>앱을 지운 뒤에도 쓸 수 있는 되돌리기 .reg (백업이 비면 지움)</summary>
         static void WriteRestoreReg(Dictionary<string, object> b)
         {
-            var all = All.SelectMany(t => Entries(b, t.Key)).ToList();
+            var all = All.SelectMany(t => Entries(b, t.Key).Where(e => Known(t.Key, MiniJson.Str(e, "path"), MiniJson.Str(e, "name")))).ToList();   // 다른 프로그램이 백업에 끼워 넣은 자리는 .reg 에도 적지 않음
             if (all.Count == 0) { try { File.Delete(RestoreRegFile); } catch { } return; }
             var sb = new StringBuilder("Windows Registry Editor Version 5.00\r\n\r\n; FireGuard 실험실 — 원래 값으로 되돌리기 (FireGuard restore original values)\r\n");
             string hive = TestRoot == null ? "HKEY_LOCAL_MACHINE" : "HKEY_CURRENT_USER\\" + TestRoot + "\\HKLM";

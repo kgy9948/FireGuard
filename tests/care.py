@@ -73,7 +73,7 @@ try:
     # 바꾸는 도중에 꺼짐: 적어 둔 할 일이 남아 있음
     half = dict(id='abc', time='2026-01-01T00:00:00', title='half', why='', kind='', by='app', undone=False, items=[dict(kind='add', after=R('Half', 'allow', 'in', game, '1', 'FireGuard')), dict(kind='disable', before=base[1])])
     fw = get('firewall.json'); fw['rules'].append(R('Half', 'allow', 'in', game, '1', 'FireGuard')); put('firewall.json', fw); put('safe.json', {'pending': json.dumps(half), 'pending.step': '1'})
-    g = Gui(); ok(until(lambda: rules() == zero and not get('safe.json')), 'half done change is rolled back when the app starts', (rules(), get('safe.json'))); g.kill(); g = None
+    g = Gui(); ok(until(lambda: rules() == zero and 'pending' not in get('safe.json')), 'half done change is rolled back when the app starts', (rules(), get('safe.json'))); g.kill(); g = None
     # 상황 묶음
     key = 'Web|1|a|6|' + web.lower() + '||8080||||7|'; put('situations.json', [dict(id='out', name='', minutes=0, close=[dict(key=key, name='Web')], block=[game])])
     c, o, e = cli('situation', 'on', 'out', '--for', '2h'); r = rules(); ok(c == 0 and ('Web', False, 'allow', '8080') in r and len(r) == 4 and cli('situation')[1]['on'] == 'out', 'situation on', (c, o, e, r))

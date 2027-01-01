@@ -180,7 +180,7 @@ namespace NetNow
                     string path = ExePath(e.Pid), name;
                     if (e.Pid == 0) name = I18n.T("시스템 유휴");
                     else if (e.Pid == 4) name = "System";
-                    else if (path != "") name = System.IO.Path.GetFileNameWithoutExtension(path);
+                    else if (path != "") name = Odd.Clean(System.IO.Path.GetFileNameWithoutExtension(path));
                     else { try { using (var p = Process.GetProcessById(e.Pid)) name = p.ProcessName; } catch { name = "PID " + e.Pid; } }
                     names[e.Pid] = np = (name, path);
                 }

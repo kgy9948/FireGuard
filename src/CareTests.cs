@@ -13,14 +13,16 @@ namespace NetNow
         const string Game = @"C:\Test\Game\game.exe", Far = @"C:\Test\FarHand\FarHand.exe", Web = @"C:\Test\Web\web.exe";
         static FwRule R(string name, bool allow, Dir d, string app, int proto = 256, string ports = "", string remote = "*", string grp = "", int prof = 7, bool on = true) => new FwRule { Name = name, Allow = allow, Direction = d, App = app, Protocol = proto, LocalPorts = ports, RemoteAddresses = remote, Group = grp, Profiles = prof, Enabled = on };
         static PortEntry E(string exe, int pid, int lport, string state, string rip = "0.0.0.0", int rport = 0, string lip = "192.168.0.10") => new PortEntry { Proto = "TCP", Pid = pid, Path = exe, Process = Path.GetFileNameWithoutExtension(exe), State = state, LocalIp = IPAddress.Parse(state == "LISTEN" ? "0.0.0.0" : lip), LocalPort = lport, RemoteIp = IPAddress.Parse(rip), RemotePort = rport };
-        static MemSource Pc()
+        internal static MemSource Pc()
         {
             var s = new MemSource(); foreach (int t in Fw.ProfileTypes) s.Profs.Add(new FwProfile { Type = t, Name = Fw.ProfileName(t), Enabled = true, InboundBlock = true, Current = t == 2 });
             s.Pc = new NetInfo { Lan = "192.168.0.10", Own = { "192.168.0.10" }, Profile = 2, Gateways = { "192.168.0.1" }, Dns = { "192.168.0.1" }, Subnets = { (IPAddress.Parse("192.168.0.10"), 24) } };
             s.RuleList.Add(R("FarHand", true, Dir.In, Far, 6, "48300")); s.RuleList.Add(R("Web", true, Dir.In, Web, 6, "8080")); s.RuleList.Add(R("Old", false, Dir.Out, Web, 6, "", "198.51.100.1"));
             s.Procs.Add((10, Far)); s.Entries.Add(E(Far, 10, 48300, "LISTEN")); s.Procs.Add((11, Web)); s.Entries.Add(E(Web, 11, 8080, "LISTEN")); return s;
         }
-        static string Rules(MemSource s) => string.Join("\n", s.RuleList.Select(r => RuleId.Key(r) + r.Enabled + r.Description).OrderBy(x => x, StringComparer.Ordinal)) + string.Join("", s.Profs.Select(p => p.Enabled + "" + p.InboundBlock + p.OutboundBlock));
+        internal static string Rules(MemSource s) => string.Join("\n", s.RuleList.Select(r => RuleId.Key(r) + r.Enabled + r.Description).OrderBy(x => x, StringComparer.Ordinal)) + string.Join("", s.Profs.Select(p => p.Enabled + "" + p.InboundBlock + p.OutboundBlock));
+        /// <summary>하다 만 일이 적혀 있지 않음 (지점 · 본 모습은 늘 남음)</summary>
+        internal static bool Idle(MemSource s) => s.Safe.Keys.All(k => k == "points" || k == "seen");
         sealed class Boom : Exception { }
 
         public static int Run(Action<string> W, List<string> a)
@@ -40,13 +42,13 @@ namespace NetNow
                 var s = Pc(); NowApps.Src = s; string zero = Rules(s);
                 ChangeSet Mixed() => new ChangeSet { Title = "mixed", Why = "because" }.Add(R("new", false, Dir.Out, Game, grp: "FireGuard")).Do(new[] { Change.Enable(s.RuleList.First(r => r.Name == "Web"), false), Change.Remove(s.RuleList.First(r => r.Name == "Old")), Change.Update(s.RuleList.First(r => r.Name == "FarHand"), R("FarHand", true, Dir.In, Far, 6, "48300,48301")), Change.Default(s.Profs[2], Dir.Out, true), Change.Prof(s.Profs[0], false) });
                 var m = Mixed(); Is(m.Lines().Count == 6 && Changes.Commit(m, s) && Rules(s) != zero && s.RuleList.Count == 3, "commit: add, disable, remove, edit, default action, profile");
-                var h = Changes.History(s); Is(h.Count == 1 && h[0].Why == "because" && h[0].Items.Count == 6 && s.Safe.Count == 0, "history keeps what, when and why; nothing pending is left");
+                var h = Changes.History(s); Is(h.Count == 1 && h[0].Why == "because" && h[0].Items.Count == 6 && Idle(s), "history keeps what, when and why; nothing pending is left");
                 Is(Reasons.Of(s.RuleList.First(r => r.Name == "new"), s) == "because" && Reasons.Of(s.RuleList.First(r => r.Name == "FarHand"), s) == "because", "the reason is kept with the rules");
                 Changes.Undo(h[0], s); Is(Rules(s) == zero && Changes.History(s)[0].Undone, "undo puts everything back exactly");
                 Is(!Changes.Commit(new ChangeSet { Title = "none" }.Do(new[] { Change.Enable(s.RuleList.First(r => r.Name == "Web"), true) }), s) && Changes.History(s).Count == 2, "nothing to change = nothing written");
-                for (int at = 1; at <= 6; at++) { m = Mixed(); s.Arm(at); bool t = Throws(() => Changes.Commit(m, s)); s.Arm(-1); Is(t && Rules(s) == zero && s.Safe.Count == 0, "failure at step " + at + " leaves the firewall as it was"); }
+                for (int at = 1; at <= 6; at++) { m = Mixed(); s.Arm(at); bool t = Throws(() => Changes.Commit(m, s)); s.Arm(-1); Is(t && Rules(s) == zero && Idle(s), "failure at step " + at + " leaves the firewall as it was"); }
                 // 꺼짐 흉내: 어느 단계에서든 실행도 되돌리기도 못 한 채 멈춤 → 새로 켠 앱이 되돌림
-                for (int at = 1; at <= 6; at++) { var c = new Crash(s, at); m = Mixed(); try { Changes.Commit(m, c); } catch (Boom) { } catch { } string half = Rules(s); bool pend = s.Safe.ContainsKey("pending"); string back = Changes.Recover(s); Is(pend && back != null && Rules(s) == zero && s.Safe.Count == 0, "crash at step " + at + " is rolled back at the next start" + (at > 1 && half == zero ? " (nothing was half done?)" : "")); }
+                for (int at = 1; at <= 6; at++) { var c = new Crash(s, at); m = Mixed(); try { Changes.Commit(m, c); } catch (Boom) { } catch { } string half = Rules(s); bool pend = s.Safe.ContainsKey("pending"); string back = Changes.Recover(s); Is(pend && back != null && Rules(s) == zero && Idle(s), "crash at step " + at + " is rolled back at the next start" + (at > 1 && half == zero ? " (nothing was half done?)" : "")); }
                 s.RuleList.First(r => r.Name == "Web").Extra = new Dictionary<string, string> { ["EdgeTraversalOptions"] = "1" }; Changes.Commit(new ChangeSet { Title = "del" }.Do(new[] { Change.Remove(s.RuleList.First(r => r.Name == "Web")) }), s); Changes.Undo(Changes.History(s).Last(), s);
                 Is(s.RuleList.First(r => r.Name == "Web").Extra?["EdgeTraversalOptions"] == "1", "a deleted rule comes back with the conditions the list does not show");
                 Changes.Commit(new ChangeSet { Title = "a" }.Add(R("later", true, Dir.In, Web, 6, "1")), s); s.RuleList.RemoveAll(r => r.Name == "later"); var no = new List<string>(); Is(Changes.PlanUndo(Changes.History(s).Last(), s.Rules(), no).Items.Count == 0 && no.Count == 1, "undo of a rule somebody else removed says so");
@@ -71,8 +73,8 @@ namespace NetNow
                 Is(D(Change.Add(R("b", false, Dir.Out, @"D:\x\AnyDesk.exe"))) && D(Change.Add(R("b", false, Dir.Out, @"D:\x\tailscaled.exe"))), "known remote programs count even when not running");
                 s.Entries.Add(E(Environment.SystemDirectory + @"\svchost.exe", 12, 3389, "LISTEN")); s.RuleList.Add(new FwRule { Name = "RDP", Allow = true, Protocol = 6, LocalPorts = "3389", App = @"%SystemRoot%\system32\svchost.exe", Service = "TermService", Group = "@x" }); Is(D(Change.Enable(s.RuleList.Last(), false)), "Remote Desktop counts too");
                 Is(Ck(Change.Add(R("wide", true, Dir.In, ""))).Any(x => x.Level == 1) && Ck(Change.Prof(s.Profs[1], false)).Any(x => x.Level == 1), "opening everything and switching the firewall off are pointed out");
-                var tr = new ChangeSet { Title = "cut" }.Do(new[] { Change.Enable(rf, false) }); zero = Rules(s); Changes.CommitTrial(tr, s); Is(Changes.TrialSweep(s) == null && Rules(s) != zero, "a dangerous change waits for the answer"); now = now.AddSeconds(40); Is(Changes.TrialSweep(s) == "cut" && Rules(s) == zero, "no answer in time (or the app died): undone");
-                Changes.CommitTrial(new ChangeSet { Title = "cut" }.Do(new[] { Change.Enable(rf, false) }), s); Changes.KeepTrial(s); now = now.AddMinutes(9); Is(Changes.TrialSweep(s) == null && !rf.Enabled, "kept when confirmed");
+                var tr = new ChangeSet { Title = "cut" }.Do(new[] { Change.Enable(rf, false) }); zero = Rules(s); Trials.Start(tr, s); Is(Trials.Sweep(s) == null && Rules(s) != zero, "a dangerous change waits for the answer"); now = now.AddSeconds(40); Is(Trials.Sweep(s) == "cut" && Rules(s) == zero, "no answer in time (or the app died): undone");
+                Trials.Start(new ChangeSet { Title = "cut" }.Do(new[] { Change.Enable(rf, false) }), s); Trials.Keep(s); now = now.AddMinutes(9); Is(Trials.Sweep(s) == null && !rf.Enabled, "kept when confirmed");
 
                 // ── 잠깐만 허용 ──
                 s = Pc(); NowApps.Src = s; s.RuleList.Add(R("FireGuard: block game.exe (in)", false, Dir.In, Game, grp: "FireGuard")); s.RuleList.Add(R("NetNow: block game.exe (out)", false, Dir.Out, Game, grp: "NetNow")); s.RuleList.Add(R("Foreign", false, Dir.In, Game)); zero = Rules(s);
@@ -85,7 +87,7 @@ namespace NetNow
                 boot = now.AddHours(-5); TempAllow.Start(Tp(), now.AddMinutes(30), s); now = now.AddDays(-3); Is(TempAllow.Sweep(s).Count == 1 && Rules(s) == zero, "clock set back: closed rather than open for days"); now = now.AddDays(3);
                 TempAllow.Start(Tp(), now.AddMinutes(30), s); s.Safe.Clear(); Is(TempAllow.Sweep(s).Count == 1 && !s.RuleList.Any(r => r.Description.Contains(TempAllow.Tag)), "note lost: the orphaned opening is still removed"); foreach (var r in s.RuleList) r.Enabled = true; s.Fuses.Clear();
                 s.FuseFails = true; Is(Throws(() => TempAllow.Start(Tp(), now.AddMinutes(30), s)) && Rules(s) == zero && TempAllow.List(s).Count == 0, "no Windows task, no opening"); s.FuseFails = false;
-                s.Arm(2); Is(Throws(() => TempAllow.Start(Tp(), now.AddMinutes(30), s)) && Rules(s) == zero && s.Fuses.Count == 0 && s.Safe.Count == 0, "failure half way: closed again, no task left"); s.Arm(-1);
+                s.Arm(2); Is(Throws(() => TempAllow.Start(Tp(), now.AddMinutes(30), s)) && Rules(s) == zero && s.Fuses.Count == 0 && Idle(s), "failure half way: closed again, no task left"); s.Arm(-1);
                 { var c = new Crash(s, 2); try { TempAllow.Start(Tp(), now.AddMinutes(30), c); } catch { } Changes.Recover(s); TempAllow.Sweep(s); Is(Rules(s) == zero && TempAllow.List(s).Count == 0 && s.Fuses.Count == 0, "crash while opening: closed at the next start"); }
                 Is(Throws(() => Tp(0)) && Throws(() => Tp(24 * 60 + 1)) && Throws(() => TempAllow.Plan("", false, 0, 5, false, s, s.Rules(), s.Profs, no)), "nonsense times and 'everything' are refused");
                 s.RuleList.Add(R("FireGuard: odd \"%x%\" name", false, Dir.In, Game, grp: "FireGuard")); Is(Tp().Items.Count == 3 && no.Any(x => x.Contains("odd")), "a rule whose name cannot be passed to Windows safely stays closed");
@@ -192,7 +194,7 @@ namespace NetNow
                     t.Tick += (o, e) =>
                     {
                         if (i >= steps.Length) return; var d = System.Windows.Forms.Application.OpenForms.Cast<System.Windows.Forms.Form>().LastOrDefault(x => x != f && x.Visible); if (d == null || !d.Text.Contains(steps[i].title)) return; if ((waited += 100) < steps[i].wait) return;
-                        var b = Deep(d).OfType<NowKit.UI.TButton>().FirstOrDefault(x => x.Text == steps[i].press); var sw = Deep(d).OfType<NowKit.UI.TCheck>().FirstOrDefault(x => x.Visible); if (steps[i].sure && sw != null) sw.Checked = true; if (b == null) return;
+                        var b = Deep(d).OfType<NowKit.UI.TButton>().FirstOrDefault(x => x.Text == steps[i].press); var sw = Deep(d).OfType<NowKit.UI.TCheck>().FirstOrDefault(x => x.Visible); if (steps[i].sure && sw != null) sw.Checked = true; if (b == null) return; if (d.Text.Contains("try")) { var cb = Deep(d).OfType<NowKit.UI.TCombo>().First(); if (!cb.Visible) return; cb.SelectedIndex = 1; }
                         waited = 0; i++; typeof(System.Windows.Forms.Control).GetMethod("OnClick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(b, new object[] { EventArgs.Empty });
                     };
                     t.Start(); bool r = open(); t.Dispose(); if (i < steps.Length) log.Add("  (only " + i + " of " + steps.Length + " steps)"); return r && i == steps.Length;
@@ -201,9 +203,11 @@ namespace NetNow
                 Is(!Drive(() => f.Change(Fine(), ""), ("fine", "취소", false, 800)) && Rules(s) == zero, "cancel changes nothing");
                 Is(Drive(() => f.Change(Fine(), ""), ("fine", "실행", false, 800)) && !s.RuleList[1].Enabled, "a harmless change needs one press"); Changes.Undo(Changes.History(s).Last(), s);
                 bool r1 = Drive(() => f.Change(Cut(), ""), ("cut", "실행", false, 800), ("", "확인", false, 300), ("cut", "취소", false, 300)); Is(Rules(s) == zero, "a dangerous change is refused without the switch");
-                Is(Drive(() => f.Change(Cut(), ""), ("cut", "실행", true, 800), ("연결이", "그대로 둠", false, 500)) && !s.RuleList[0].Enabled && s.Safe.Count == 0, "with the switch and 'Keep it' it stays"); Changes.Undo(Changes.History(s).Last(), s);
-                Drive(() => f.Change(Cut(), ""), ("cut", "실행", true, 800), ("연결이", "되돌리기", false, 500)); Is(Rules(s) == zero && s.Safe.Count == 0, "'Undo' puts it back");
+                Is(Drive(() => f.Change(Cut(), ""), ("cut", "실행", true, 800), ("연결이", "그대로 둠", false, 500)) && !s.RuleList[0].Enabled && Idle(s), "with the switch and 'Keep it' it stays"); Changes.Undo(Changes.History(s).Last(), s);
+                Drive(() => f.Change(Cut(), ""), ("cut", "실행", true, 800), ("연결이", "되돌리기", false, 500)); Is(Rules(s) == zero && Idle(s), "'Undo' puts it back");
                 var from = DateTime.Now; Drive(() => f.Change(Cut(), ""), ("cut", "실행", true, 800)); Is(Rules(s) == zero && (DateTime.Now - from).TotalSeconds >= 29, "no answer for 30 seconds: put back");
+                ChangeSet Try10() => new ChangeSet { Title = "try" }.Do(new[] { Change.Enable(s.RuleList[1], false) });
+                Is(Drive(() => f.Change(Try10(), ""), ("try", "실행", false, 1200)) && !s.RuleList[1].Enabled && Trials.Now(s)?.Fused == true && (Trials.Now(s).Until - DateTime.Now).TotalMinutes > 9 && s.Fuses.Count == 1, "'Try for 10 minutes' starts a trial that Windows would undo"); Trials.Undo(s); Is(Rules(s) == zero && s.Fuses.Count == 0, "and 'Undo now' ends it");
                 foreach (var p in f.NavKeys()) { f.ShowPage(p); Pump(700); } Is(true, "every page opens"); f.MarkRebuilding(); f.Close();
             }
             log.Add(bad == 0 ? "ALL PASS (" + log.Count + ")" : bad + " FAILED"); File.WriteAllLines(file, log); return bad;
@@ -219,7 +223,7 @@ namespace NetNow
             public override void Add(FwRule r) => Do(() => _s.Add(r)); public override void Remove(FwRule r) => Do(() => _s.Remove(r)); public override void SetEnabled(FwRule r, bool on) => Do(() => _s.SetEnabled(r, on)); public override void Update(FwRule l, FwRule t) => Do(() => _s.Update(l, t));
             public override void SetProfile(int t, bool on) => Do(() => _s.SetProfile(t, on)); public override void SetDefault(int t, Dir d, bool b) => Do(() => _s.SetDefault(t, d, b));
             public override string Load(string f) => _s.Load(f); public override void Save(string f, string t) { if (!_dead) _s.Save(f, t); } public override string GetSafe(string k) => _s.GetSafe(k); public override void SetSafe(string k, string v) { if (_dead) throw new Boom(); _s.SetSafe(k, v); }
-            public override void FuseSet(string id, DateTime u, List<string> c) => _s.FuseSet(id, u, c); public override void FuseClear(string id) { if (!_dead) _s.FuseClear(id); }
+            public override void FuseSet(string id, DateTime u, List<string> c, bool b) => _s.FuseSet(id, u, c, b); public override void FuseClear(string id) { if (!_dead) _s.FuseClear(id); }
         }
     }
 }

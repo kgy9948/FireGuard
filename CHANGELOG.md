@@ -1,5 +1,45 @@
 # Changelog
 
+## 1.10.0 (2027-01-02) — 길 묻기 · Ask the wall
+- **길 묻기**: 프로그램이나 포트를 고르면 같은 네트워크 · 인터넷 · VPN 에서 들어올 수 있는지, 밖으로 나갈 수 있는지와 **어느 규칙이 그렇게 정하는지** 한 문장으로 답합니다. 규칙으로 계산한 답이며 실제로 연결해 보지는 않습니다
+- **되돌아갈 지점**: 규칙을 바꾸기 전마다 저절로 남깁니다. 지금과 비교해 고른 것만 그때대로 돌리고, 맨 처음 모습은 지우지 않습니다
+- **시험 삼아 바꾸기**: 10분 ~ 2시간만 바꿔 보고 '그대로 둠'을 누르지 않으면 되돌립니다. 원격 접속이 끊길 만한 일의 30초 확인까지, 이제 FireGuard 가 꺼지거나 PC 를 다시 시작해도 **Windows 가 되돌립니다**
+- **밖에서 바뀐 규칙**: 설치 프로그램 · Windows · 다른 도구가 만들거나 고친 규칙을 찾아 보여 주고, 고른 것을 처음대로 돌립니다 (관리자 권한)
+- **규칙 점검**: 프로그램이 없어진 규칙 · 똑같은 규칙 · 차단에 가려 듣지 않는 허용 · 너무 넓은 규칙을 찾습니다
+- **새 폴더 따라가기**: 막아 둔 프로그램이 업데이트로 폴더를 바꿔 (app-1.0.9 → app-1.0.10) 막히지 않게 되면 알려 주고, 켜 두면 새 자리도 저절로 막습니다 (기본 꺼짐)
+- **끊기면 안 되는 프로그램**: 이 PC 를 밖에서 쓸 때 거치는 프로그램을 적어 두면, 끊기 전에 경고합니다
+- **잠시 차단**이 실험실을 나왔습니다. FireGuard 가 꺼져 있어도 Windows 가 제때 풉니다
+- 명령줄 `ask` · `check` · `points` · `outside` · `trial` · `lifeline` · `temp block`, 바꾸는 명령에 `--trial 10m`
+
+안전 · 고침
+- 되돌릴 내용을 관리자만 쓸 수 있는 곳에 둡니다. 전에는 확인을 기다리는 30초 동안 다른 프로그램이 기록 파일을 고치면 엉뚱한 규칙이 들어갈 수 있었습니다
+- 다른 프로그램이 FireGuard 의 잠금을 먼저 잡아 규칙을 바꾸거나 되돌리지 못하게 할 수 없습니다
+- `fireguard allow ""` 처럼 빈 값을 주면 모든 TCP 포트를 여는 규칙이 되던 문제를 고쳤습니다. 잘못된 포트 번호도 받지 않습니다
+- `fireguard apps block` 도 원격 접속이 끊길 만하면 `--force` 없이는 하지 않습니다
+- 글자 방향을 뒤집어 속이는 프로그램 · 규칙 이름을 눈에 띄게 보여 주고, CSV 에서 이름이 수식으로 실행되지 않게 했습니다
+- 시험용 가짜 방화벽으로 켜졌을 때는 늘 그렇다고 보여 줍니다
+- 아주 깊이 겹친 파일을 열면 꺼지던 문제, 실험실을 끄면 잠시 차단이 풀리지 않고 남던 문제를 고쳤습니다
+
+---
+- **Ask the wall**: pick a program or port and get one plain sentence: can it be reached from the same network, the internet or a VPN, can it connect out, and **which rule decides**. Worked out from the rules; no connection is made
+- **Restore points**: kept by itself before every change. Compare with now and put back only what you choose; the very first state is never deleted
+- **Try a change**: change something for 10 minutes to 2 hours; it is undone unless you press 'Keep it'. This and the 30 second check for risky changes are now **undone by Windows** even if FireGuard closes or the PC restarts
+- **Changed by others**: finds rules created or edited by installers, Windows or other tools, and puts back the ones you choose (administrator)
+- **Rule check-up**: finds rules whose program is gone, identical rules, allow rules that a block always beats, and rules that are too wide
+- **Follow to the new folder**: when an update moves a blocked program (app-1.0.9 → app-1.0.10) and it is no longer blocked, you are told; switched on, the new folder is blocked too (off by default)
+- **Programs to keep connected**: list what you use to reach this PC from outside and get a warning before cutting it off
+- **Block for a while** has left Labs. Windows lifts it on time even if FireGuard is not running
+- Command line: `ask`, `check`, `points`, `outside`, `trial`, `lifeline`, `temp block`, and `--trial 10m` for commands that change something
+
+Safety and fixes
+- What is needed to undo a change is now kept where only administrators can write. Before, another program could slip a rule in by editing the history file during the 30 seconds of waiting for your answer
+- Another program can no longer hold FireGuard's lock to stop it from changing or undoing rules
+- An empty value, as in `fireguard allow ""`, no longer creates a rule that opens every TCP port. Invalid port numbers are refused
+- `fireguard apps block` also needs `--force` if it could cut off remote access
+- Program and rule names with letters that reverse the text are made visible, and names cannot run as formulas in saved CSV files
+- When started with the pretend firewall for testing, FireGuard always says so
+- Fixed a crash with very deeply nested files, and short blocks that stayed when Labs was switched off
+
 ## 1.9.1 (2026-12-25) — 창 크기와 업데이트 고침 · Window size and update fixes
 - 창을 최대화하거나 최소화했다가 되돌릴 때마다 길어져 목록 아래쪽이 화면 밖으로 나가던 문제를 고쳤습니다
 - 앱 안에서 업데이트하면 지금 쓰는 FireGuard 가 그 자리에서 바뀝니다. 모든 사용자용으로 폴더를 직접 골라 설치했을 때 사용자 폴더에 하나 더 깔리고 쓰던 것은 옛 버전으로 남던 문제를 고쳤습니다

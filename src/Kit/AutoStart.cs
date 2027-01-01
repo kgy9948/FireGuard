@@ -328,6 +328,24 @@ namespace NowKit
         }
         static string _source, _dataDir;
 
+        /// <summary>여러 앱을 합친 앱이 켜질 때: 옛 이름의 로그인 자동 실행 값이 남아 있으면 지금 앱의 것으로 한 번 바꾸고 지움 (옛 앱이 따로 켜지지 않게).
+        /// 켜져 있던 것이 하나라도 있으면 켬. 작업 관리자에서 꺼 둔 것은 켜진 것으로 보지 않음. 옛 작업은 Repair 가 맡음</summary>
+        public static bool AdoptOld()
+        {
+            bool on = false;
+            try
+            {
+                if (Demo != null || Protected.IsCopy) return false;
+                foreach (var n in Kit.Meta.OldNames)
+                {
+                    string v = Sys.Run(n); if (v == null) continue;
+                    if (!Sys.RunOff(n) && Read().Mode == "off") { var w = Words(v); Sys.SetRun(App, Cmd(ModeOf(w) ?? Spec.OldRun(string.Join(" ", w.Skip(1))), DelayOf(w), ModeOf(w) == null ? !w.Contains("--tray") : w.Contains("--window"))); on = true; }
+                    Sys.SetRun(n, null); Kit.Log("옛 이름의 자동 실행 값을 이어받음: " + n + (on ? "" : " (꺼져 있었음)"));
+                }
+            }
+            catch (Exception ex) { Kit.Log("옛 자동 실행 이어받기 실패: " + ex.Message); }
+            return on;
+        }
         /// <summary>Run 값만 치움 (이 설치본을 가리킬 때만)</summary>
         public static void RemoveRun() { if (MyRun(Words(Sys.Run(App)))) Sys.SetRun(App, null); }
         static bool MyRun(List<string> w) => w.Count > 0 && (Protected.Same(w[0], GuiExe) || Protected.IsCopy && Protected.Same(w[0], Protected.CopySource ?? ""));

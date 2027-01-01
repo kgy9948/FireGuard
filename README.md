@@ -7,6 +7,7 @@ Windows 방화벽이 켜져 있는지, **어떤 프로그램이 어떤 포트를
 🌐 https://kgy9948.github.io/FireGuard/ · ⬇ [릴리스](https://github.com/kgy9948/FireGuard/releases/latest)
 
 ## 기능
+- **길 묻기**: 이 프로그램 · 포트에 같은 네트워크 · 인터넷 · VPN 에서 들어올 수 있는지, 나갈 수 있는지와 어느 규칙이 정하는지 한 문장으로 (규칙으로 계산, 실제로 연결하지 않음)
 - 방화벽 상태: 도메인 · 개인 · 공용 프로필마다 켜기 · 끄기, 들어오는/나가는 연결의 기본 동작, 꺼진 프로필 경고
 - 다른 기기에서 접속할 수 있는 포트: 모든 네트워크(0.0.0.0 · ::)에서 받는 프로그램과 그 프로그램을 허용하는 규칙
 - 포트 · 프로그램: TCP · UDP(IPv4 · IPv6) 받는 중인 포트와 연결, 프로그램 이름 · 경로 · 서비스(svchost 안의 서비스까지), 걸린 규칙 요약
@@ -19,9 +20,13 @@ Windows 방화벽이 켜져 있는지, **어떤 프로그램이 어떤 포트를
 - 잠깐만 허용: 10분 ~ 8시간만 열고 저절로 닫음 (FireGuard 가 꺼져 있어도 Windows 작업이 닫고, 다시 시작하면 그때 닫힘)
 - 상황 묶음: '밖' · '게임' · 직접 만든 묶음으로 고른 허용 규칙을 끄고 프로그램을 막았다가 평소대로 (더 닫기만 하므로 꺼지거나 다시 시작해도 닫힌 채로 남음)
 - 바꾼 기록: 모든 바꾸기를 먼저 보여 주고 이유와 함께 남겨 되돌리기. 원격 접속 · DNS · DHCP 가 끊길 만하면 경고하고 30초 안에 확인하지 않으면 되돌림
+- 되돌아갈 지점: 바꾸기 전마다 규칙 · 프로필을 저절로 남기고, 지금과 비교해 고른 것만 그때대로 (파일이 바뀌면 알아채고 쓰지 않음)
+- 시험 삼아 바꾸기: 30초 · 10분 ~ 2시간, '그대로 둠'을 누르지 않으면 되돌림. FireGuard 가 꺼지거나 PC 를 다시 시작해도 Windows 작업이 되돌림 (정확히 되돌릴 수 없는 바꾸기는 오래 시험하지 못함)
+- 밖에서 바뀐 규칙 · 규칙 점검 (없어진 프로그램 · 겹침 · 듣지 않음 · 너무 넓음) · 업데이트로 폴더가 바뀐 프로그램의 차단 따라가기 · 끊기면 안 되는 프로그램
+- 잠시 차단: 15분 ~ 8시간만 막고 저절로 풂 (FireGuard 가 꺼져 있어도)
 - 규칙마다 이유 적기 (규칙 자체는 바꾸지 않음)
 - 🧪 연결 되감기 (언제 어디에 연결돼 있었나, 날수 · 크기 제한) · 🧪 연습 모드 (막았다면 무엇이 막혔을지만 적음)
-- 🧪 실험실 (기본 꺼짐): 새로 열린 포트 알림 · 연결 기록 · 일시 차단 · 차단된 연결 보기(보안 로그 5157) · 연결 품질 측정
+- 🧪 실험실 (기본 꺼짐): 새로 열린 포트 알림 · 연결 기록 · 차단된 연결 보기(보안 로그 5157) · 연결 품질 측정
 - 🧪 ⚙ 시스템 튜닝 (Windows 설정을 바꿈, 켤 때 경고 · 원래 값 백업): 게임 · 원격 지연 줄이기(Nagle 끄기) · 멀티미디어 재생 중 네트워크 제한 풀기 · 네트워크 어댑터 절전 끄기 — '실험실 › 모두 되돌리기' 또는 `fireguard labs revert` 로 정확히 원래대로
 - 처음 설정 마법사: 처음 켤 때 모양 · 시작 · 포트 보기 · 네트워크 점검 · 실험실 · 끝 6단계 (모두 건너뛰기 가능, 키보드로 조작), 설정 › '처음 설정 다시'로 언제든
 - CLI(`--json`) · 심플 다크/라이트(자동) · 한국어/English · 자체 자동 업데이트 · 버그 리포트 · 문의 · 후원
@@ -39,6 +44,13 @@ fireguard import rules.json --dry-run           # 가져오기 시험 (관리자
 fireguard kill 1234                             # 프로그램 끝내기
 fireguard today                                 # 오늘 밖으로 나간 프로그램
 fireguard temp allow "D:\Games\server.exe" --port 25565 --for 30m   # 관리자: 30분만 허용
+fireguard temp block "D:\Games\game.exe" --for 1h      # 관리자: 1시간만 막기
+fireguard ask 8080 [--from 192.168.0.20]        # 들어올 수 있나 · 어느 규칙이 정하나
+fireguard check [--fix]                         # 규칙 점검
+fireguard points [diff|restore <id>]            # 되돌아갈 지점
+fireguard outside                               # 관리자: 밖에서 바뀐 규칙
+fireguard disable "규칙" --trial 10m ; fireguard trial keep   # 관리자: 시험 삼아 바꾸기 · 그대로 두기
+fireguard lifeline add "D:\Tools\vpn.exe"        # 끊기면 안 되는 프로그램
 fireguard situation on out --for 2h | off       # 관리자: 상황 묶음
 fireguard history [undo <id>]                   # 바꾼 기록 · 되돌리기
 fireguard note "규칙 이름" "이유"                 # 규칙에 이유 적기
@@ -64,9 +76,9 @@ fireguard apps check|setport|stop|leftovers     # 접속 확인 · 포트 바꾸
 ## 빌드
 `dotnet build FireGuard.csproj -c Release` (.NET Framework 4.8). 방화벽은 Windows 의 HNetCfg.FwPolicy2, 포트는 IP 도우미(GetExtendedTcpTable · UdpTable).
 
-시험: `FireGuard.exe selftest-apps` · `selftest-care`(메모리 안의 가짜 방화벽), `python tests/care.py <빌드 폴더>`(가짜 방화벽으로 끝까지), `python tests/apps.py <빌드 폴더>`(127.0.0.1 만 받는 가짜 앱과 가짜 방화벽). 모두 이 PC 의 규칙을 바꾸지 않습니다.
+시험: `FireGuard.exe selftest-apps` · `selftest-care` · `selftest-wall`(메모리 안의 가짜 방화벽), `python tests/wall.py <빌드 폴더>` · `python tests/care.py <빌드 폴더>`(가짜 방화벽으로 끝까지), `python tests/apps.py <빌드 폴더>`(127.0.0.1 만 받는 가짜 앱과 가짜 방화벽). 모두 이 PC 의 규칙을 바꾸지 않습니다.
 
 ## English
-FireGuard shows whether Windows Firewall is on for each profile, which program (and which service inside svchost) uses which port, and which firewall rules apply to it — and lets you create, edit, toggle and delete rules, including "block this program", "allow this port" and "block remote address" in one click. It can end programs, look up remote host names, auto-refresh, export/import rules as JSON, lists the ports of the Now apps on your PC with who can reach them and why, allows or blocks them safely, finds port conflicts and leftover rules (`fireguard apps`), shows who went out today and marks new programs, opens a port briefly and closes it again even when FireGuard is not running, closes more at once while you are away or playing, keeps a history of its own changes with reasons and undo, warns before cutting off remote access, DNS or DHCP (and undoes the change unless you confirm), has a first-run setup wizard (appearance, startup, port view, network check, Labs; skippable, keyboard friendly, reopen from Settings), and has an opt-in Labs page (connection rewind, practice mode, new open port alerts, connection log, temporary block, blocked connections, connection quality test, and system tweaks — Nagle off, no multimedia network throttling, no adapter power saving — with a warning, exact backup and 'Revert all'). CLI with `--json`. Themes: Auto, Simple light/dark, Light Plus / Dark Plus with palettes you can make and share, and Claude Edition light/dark with its own layout.
+FireGuard shows whether Windows Firewall is on for each profile, which program (and which service inside svchost) uses which port, and which firewall rules apply to it — and lets you create, edit, toggle and delete rules, including "block this program", "allow this port" and "block remote address" in one click. It can end programs, look up remote host names, auto-refresh, export/import rules as JSON, lists the ports of the Now apps on your PC with who can reach them and why, allows or blocks them safely, finds port conflicts and leftover rules (`fireguard apps`), shows who went out today and marks new programs, opens a port briefly and closes it again even when FireGuard is not running, closes more at once while you are away or playing, keeps a history of its own changes with reasons and undo, warns before cutting off remote access, DNS or DHCP (and undoes the change unless you confirm, through Windows even if FireGuard is closed), answers whether a program can be reached or can connect out and which rule decides ("Ask the wall"), keeps restore points, lets you try a change for a while, finds rules changed by other programs, checks for dead, repeated or too wide rules, follows blocked programs to the new folder after an update, blocks a program for a while, has a first-run setup wizard (appearance, startup, port view, network check, Labs; skippable, keyboard friendly, reopen from Settings), and has an opt-in Labs page (connection rewind, practice mode, new open port alerts, connection log, blocked connections, connection quality test, and system tweaks — Nagle off, no multimedia network throttling, no adapter power saving — with a warning, exact backup and 'Revert all'). CLI with `--json`. Themes: Auto, Simple light/dark, Light Plus / Dark Plus with palettes you can make and share, and Claude Edition light/dark with its own layout.
 
 MIT License.

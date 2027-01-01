@@ -115,7 +115,6 @@ Windows 방화벽의 규칙. 같은 연결에 허용과 차단 규칙이 모두 
 나가는 연결	Outgoing
 # 1.1.0
 실험실	Labs
-🧪 일시 차단 규칙 {0}개가 시간이 지나 풀렸습니다.	🧪 {0} temporary block rule(s) expired and were removed.
 원격 데스크톱 - 사용자 모드(TCP-In)	Remote Desktop - User Mode (TCP-In)
 방화벽 정보를 읽지 못했습니다: 	Could not read the firewall: 
 방화벽 설정	Firewall setting
@@ -128,7 +127,6 @@ Windows 방화벽의 규칙. 같은 연결에 허용과 차단 규칙이 모두 
 5초마다 새로 고침	Refresh every 5 s
 10초마다 새로 고침	Refresh every 10 s
 주소 이름 찾기	Look up host names
-🧪 잠시 차단	🧪 Block for a while
 상대 주소 차단	Block remote address
 프로그램 끝내기	End program
 목록 저장	Save list
@@ -143,12 +141,10 @@ Windows 방화벽의 규칙. 같은 연결에 허용과 차단 규칙이 모두 
 이 프로그램은 서비스({0})입니다. Windows 가 곧 다시 시작할 수 있습니다.	This program is a service ({0}). Windows may restart it soon.
 끝내기	End
 목록에서 경로를 아는 프로그램을 고르세요.	Pick a program whose path is known.
-{0} 의 들어오고 나가는 연결을 잠시 막습니다. 시간이 지나면 FireGuard 가 차단 규칙을 지웁니다 (FireGuard 가 꺼져 있었다면 다음에 열 때).	Blocks incoming and outgoing connections of {0} for a while. When the time is up FireGuard removes the block rules (or the next time it opens, if it was closed).
 15분	15 minutes
 1시간	1 hour
 3시간	3 hours
 8시간	8 hours
-일시 차단	Temporary block
 경로	Path
 {0}줄을 저장했습니다: {1}	Saved {0} rows: {1}
 복사	Copy
@@ -189,13 +185,10 @@ CSV 저장	Save CSV
 시각	Time
 기록	Log
 {0}개 모임	{0} collected
-🧪 일시 차단	🧪 Temporary block
-포트 · 프로그램 화면에 '🧪 잠시 차단'이 생깁니다. 프로그램의 연결을 15분 ~ 8시간만 막고, 시간이 지나면 FireGuard 가 규칙을 지웁니다.	Adds '🧪 Block for a while' to the Ports and programs page. Blocks a program for 15 minutes to 8 hours; FireGuard removes the rules when the time is up.
 모두 지금 풀기	Unblock all now
 지금 걸린 것	Active now
 관리자 권한이 없어 시간이 지나도 규칙을 지우지 못합니다.	Without administrator rights, rules cannot be removed when the time is up.
 없음	None
-일시 차단 풀기	Remove temporary blocks
 🧪 차단된 연결 보기	🧪 Blocked connections
 차단된 연결 보기	Blocked connections
 Windows 방화벽이 막은 연결을 보안 로그(이벤트 5157)에서 읽어 보여 줍니다. Windows 의 감사 기록이 켜져 있어야 쌓입니다.	Shows connections blocked by Windows Firewall, read from the Security log (event 5157). They are recorded only while Windows auditing is on.
@@ -213,7 +206,6 @@ Windows 기록 끄기	Turn off Windows auditing
 받는 쪽	Destination
 Windows 의 감사 정책(시스템 설정)을 바꿉니다: '필터링 플랫폼 연결'의 실패 기록을 켭니다.\n\n막힌 연결마다 보안 로그에 기록이 쌓여 로그가 빨리 커지고, 오래된 보안 기록이 먼저 밀려날 수 있습니다. 다 보면 여기서 끄세요.	Changes the Windows audit policy (a system setting): turns on failure auditing for 'Filtering Platform Connection'.\n\nEvery blocked connection adds an entry to the Security log, so it grows quickly and older security entries may be pushed out. Turn it off here when you are done.
 감사 정책을 바꾸지 못했습니다.	Could not change the audit policy.
-FireGuard 실험실 '일시 차단': {0} 에 풀립니다	FireGuard Labs 'Temporary block': lifted at {0}
 FireGuard 규칙 파일이 아닙니다	Not a FireGuard rule file
 시스템 유휴	System Idle
 Windows 시스템은 끝낼 수 없습니다.	The Windows system process cannot be ended.
@@ -281,12 +273,10 @@ Windows 시스템 설정(레지스트리)을 바꿉니다: {0}	This changes Wind
 일부 값을 되돌리지 못했습니다. 다시 시도하세요.	Some values couldn't be restored. Try again.
 🧪 {0}: 원래 값으로 되돌렸습니다. Windows 를 다시 시작하면 적용됩니다.	🧪 {0}: original values restored. Restart Windows to apply.
 ↩ 모두 되돌리기	↩ Revert all
-실험 기능을 모두 끄고, 실험실이 바꾼 Windows 설정(네트워크 튜닝 · 감사 정책)을 바꾸기 전 값으로 돌리고, 일시 차단 규칙을 풉니다.	Turns off every lab, restores the Windows settings Labs changed (network tweaks, audit policy) to their previous values, and lifts temporary blocks.
 모두 되돌리기	Revert all
 되돌릴 시스템 설정 있음	System settings to restore
 바뀐 시스템 설정 없음	No system settings changed
 FireGuard 를 지운 뒤에는 {0} 을(를) 실행하면 원래 값으로 돌아갑니다.	After uninstalling FireGuard, run {0} to restore the original values.
-실험 기능을 모두 끄고 실험실이 바꾼 Windows 설정을 원래 값으로 되돌립니다. 일시 차단 규칙도 지금 풉니다.	This turns off every lab and restores the Windows settings Labs changed. Temporary blocks are lifted now too.
 실험실을 모두 되돌렸습니다. 네트워크 설정은 Windows 를 다시 시작하면 원래대로 적용됩니다.	Labs fully reverted. Network settings return to normal after restarting Windows.
 바뀐 값 {0}개	{0} value(s) changed
 실험 기능 상태 · 실험실이 바꾼 Windows 설정을 모두 원래대로 (관리자)	Lab status; restore every Windows setting Labs changed (administrator)
@@ -515,8 +505,6 @@ UDP 는 누가 접속했는지 Windows 가 알려 주지 않습니다	Windows do
 고른 규칙 지우기	Delete selected rules
 까닭	Reason
 status · ports · rules · apps 를 JSON 으로	status · ports · rules · apps as JSON
-보기 전용입니다. 규칙을 바꾸거나 시간이 지난 일시 차단을 풀 수 없습니다.	View only. It cannot change rules or lift temporary blocks that have expired.
-확인 창 없이 켜져 규칙을 바로 바꿀 수 있고, 시간이 지난 일시 차단도 제때 풉니다 (지금 한 번만 확인).	Starts without a prompt, so rules can be changed right away and expired temporary blocks are lifted on time (you confirm once, now).
 위와 같고, 켜졌다고 알림을 한 번 보여 줍니다.	The same, and one notification tells you it started.
 허용하면 규칙까지 바꿀 수 있습니다. 취소하면 켜지지 않습니다.	If you allow it, rules can be changed too. If you cancel, it does not start.
 만들어 둔 방화벽 규칙은 FireGuard 를 켜지 않아도 Windows 가 부팅 때부터 지킵니다. 그래서 이 방식은 필요 없습니다.	Not needed: Windows enforces your firewall rules from boot, even when FireGuard is not running.
@@ -527,7 +515,6 @@ FireGuard 가 알림 영역에 있습니다. 끝내려면 아이콘을 오른쪽
 바꿀 것이 없습니다.	There is nothing to change.
 바뀌는 것 {0}개	{0} changes
 끊기는 것이 없는지 살펴보는 중…	Checking that nothing gets cut off…
-끊겨도 괜찮습니다 (바꾼 뒤 30초 안에 확인하지 않으면 저절로 되돌립니다)	I accept losing the connection (undone by itself unless you confirm within 30 seconds)
 왜 바꾸나요? (비워 두어도 됩니다 · 나중에 규칙 목록에서 보입니다)	Why? (optional, shown later in the rule list)
 ✓ 원격 접속과 인터넷 연결에 필요한 길은 그대로입니다.	✓ What remote access and the internet connection need stays as it is.
 위의 경고를 읽고 '끊겨도 괜찮습니다'를 켜야 실행할 수 있습니다.	Read the warning above and tick 'I accept losing the connection' first.
@@ -657,7 +644,6 @@ FireGuard 자신에게 거는 규칙입니다. 업데이트를 받지 못할 수
 '{0}' 규칙은 모든 프로그램의 모든 포트를 누구에게나 엽니다.	The rule '{0}' opens every port of every program to anyone.
 '{0}' 은(는) FireGuard 가 잠깐 걸어 둔 규칙입니다. 상태 화면에서 끝내는 편이 안전합니다.	FireGuard set '{0}' for a while. It is safer to end it on the Status page.
 잠시 차단: {0} ({1} 까지)	Blocked for a while: {0} (until {1})
-일시 차단 풀림 (시각 지남)	Temporary block lifted (time over)
 오늘 누가 나갔나	Who went out today
 오늘	Today
 방화벽 끄기	Turn firewall off
@@ -777,3 +763,178 @@ FireGuard 가 켜져 있는 동안 5초마다 연결 목록을 읽습니다. 5�
 친구가 서버에 들어올 때	when a friend joins the server
 규칙	Rule
 다음	Next
+# 1.10.0
+방화벽이 꺼져 있어 모두 지나감	The firewall is off, so everything passes
+'들어오는 연결 모두 차단'이 켜져 있음	'Block all incoming connections' is on
+차단 규칙 '{0}'	Block rule '{0}'
+허용 규칙 '{0}'	Allow rule '{0}'
+맞는 규칙이 없어 기본대로 허용	No rule fits: allowed by default
+맞는 규칙이 없어 기본대로 차단	No rule fits: blocked by default
+포트는 1 ~ 65535 입니다	Ports go from 1 to 65535
+다른 기기의 주소를 적으세요	Enter the address of another device
+이 프로그램은 이 PC 안에서만 받고 있습니다(127.0.0.1). 방화벽이 열려 있어도 다른 기기는 접속할 수 없습니다.	This program only listens inside this PC (127.0.0.1). Other devices cannot connect even if the firewall is open.
+지금 {0} {1} 포트를 받는 프로그램이 없습니다. 켜져 있을 때의 답입니다.	Nothing is listening on {0} port {1} right now. This is the answer for when something is.
+이 프로그램은 지금 {0} 포트를 받고 있지 않습니다. 켜져 있을 때의 답입니다.	This program is not listening on any {0} port right now. This is the answer for when it is.
+같은 네트워크의 기기	Devices on the same network
+VPN 기기 (100.64 ~ 100.127)	VPN devices (100.64 – 100.127)
+정하는 규칙에 여기서 따지지 않는 조건(네트워크 종류 · 사용자 등)이 더 있어 답이 다를 수 있습니다.	The deciding rule has more conditions (network type, users …) that are not checked here, so the answer may differ.
+인터넷에서 들어오려면 공유기에서도 이 포트를 이 PC 로 넘겨야 합니다.	To be reached from the internet, your router must also forward this port to this PC.
+방화벽 규칙으로 계산한 답이며, 실제로 연결해 보지는 않았습니다. 회사 정책 · IPsec · 다른 보안 프로그램은 따지지 않습니다.	Worked out from the firewall rules; no connection was made. Company policies, IPsec and other security programs are not considered.
+{0} 은(는) 지금 밖으로 나갈 수 있습니다.	{0} can connect out right now.
+{0} 은(는) 지금 밖으로 나가지 못합니다.	{0} cannot connect out right now.
+{0} 은(는) 지금 인터넷에 나갈 수 있지만, 막힌 곳도 있습니다.	{0} can reach the internet right now, but some places are blocked.
+{0} 은(는) 지금 인터넷에 나가지 못하지만, 갈 수 있는 곳도 있습니다.	{0} cannot reach the internet right now, but some places are open.
+지금은 다른 기기가 {0} 에 들어올 수 없습니다.	Other devices cannot reach {0} right now.
+지금은 인터넷에서도 {0} 에 들어올 수 있습니다.	Right now {0} can be reached even from the internet.
+지금은 같은 네트워크의 기기만 {0} 에 들어올 수 있습니다.	Right now only devices on the same network can reach {0}.
+지금은 아래에 '지나감'으로 보이는 곳에서만 {0} 에 들어올 수 있습니다.	Right now {0} can only be reached from the places marked 'Passes' below.
+시험은 2시간까지 됩니다	A trial can last up to 2 hours
+먼저 시험 중인 '{0}' 을(를) 그대로 둘지 되돌릴지 정하세요.	First decide whether to keep or undo '{0}', which is still on trial.
+FireGuard 가 꺼졌을 때 Windows 가 정확히 되돌릴 수 없는 바꾸기라서, 오래 시험할 수 없습니다.	Windows could not undo this change exactly if FireGuard were closed, so it cannot be tried for long.
+끊겨도 괜찮습니다 (바꾼 뒤 확인하지 않으면 저절로 되돌립니다)	I accept losing the connection (undone by itself unless I confirm)
+시험 삼아 바꿀까요? (그 시간 안에 '그대로 둠'을 누르지 않으면 되돌립니다)	Try it first? (undone unless you press 'Keep it' in that time)
+아니요, 바로 바꾸기	No, change it for good
+10분 시험	Try for 10 minutes
+30분 시험	Try for 30 minutes
+2시간 시험	Try for 2 hours
+연결이 끊기거나 FireGuard 가 꺼져도 시간이 되면 Windows 가 되돌립니다.	Even if the connection drops or FireGuard closes, Windows undoes it on time.
+이 바꾸기는 FireGuard 가 켜져 있어야 되돌릴 수 있습니다. 확인할 때까지 FireGuard 를 끄지 마세요.	This change can only be undone while FireGuard is running. Do not close FireGuard until you have confirmed.
+시험 중: {0} — {1} 안에 '그대로 둠'을 누르지 않으면 되돌립니다.	On trial: {0} — undone unless you press 'Keep it' within {1}.
+지금 되돌리기	Undo now
+잠시 막은 규칙 {0}개를 풀었습니다.	{0} short block rule(s) lifted.
+살펴보기	Look
+--trial 10m 을 붙이면 그 안에 'fireguard trial keep' 을 하지 않을 때 저절로 되돌립니다.	With --trial 10m it is undone unless you run 'fireguard trial keep' in that time.
+시험 중입니다. {0} 까지 'fireguard trial keep' 을 하지 않으면 되돌립니다 (FireGuard 가 꺼져 있어도 Windows 가 되돌립니다).	On trial. Undone unless you run 'fireguard trial keep' before {0} (by Windows, even if FireGuard is closed).
+시험 중인 것이 없습니다.	Nothing is on trial.
+그대로 둡니다: {0}	Kept: {0}
+규칙 점검: {0}개 고치기	Rule check-up: fix {0}
+고칠 규칙이 없습니다.	No rules need fixing.
+{0}개 · ● 는 --fix 로 고칠 수 있습니다	{0} found · --fix repairs the ones marked ●
+{0} 의 모습	As on {0}
+그런 지점이 없습니다. 'fireguard points' 로 번호를 보세요.	No such point. Run 'fireguard points' to see the ids.
+지점으로 돌아가기: {0}	Back to the point of {0}
+FireGuard 밖에서 바뀐 규칙 {0}개	{0} rule(s) changed outside FireGuard
+목록에 없습니다.	Not on the list.
+잠시 차단 (관리자)	Block for a while (administrator)
+들어올 수 있는지 · 나갈 수 있는지, 어느 규칙이 정하는지	Can it be reached, can it connect out, and which rule decides
+듣지 않거나 겹치거나 너무 넓은 규칙 찾기	Find rules that do nothing, repeat or are too wide
+되돌아갈 지점	Restore points
+FireGuard 밖에서 바뀐 규칙 (관리자)	Rules changed outside FireGuard (administrator)
+시험 중인 바꾸기 (관리자)	The change on trial (administrator)
+끊기면 안 되는 프로그램	Programs to keep connected
+--trial 10m (시험 삼아: 확인하지 않으면 되돌림)	--trial 10m (try it: undone unless confirmed)
+차단이 듣지 않음	Block has no effect
+업데이트로 새 폴더에 옮겨 가서 막히지 않습니다: {0}	An update moved it to a new folder, so it is not blocked: {0}
+새 자리도 막기	Block there too
+허용이 듣지 않음	Allow has no effect
+프로그램이 새 폴더로 옮겨 갔습니다: {0}	The program moved to a new folder: {0}
+(만든이 적혀 있지 않음)	(no maker given)
+(파일에 적힌 만든이: {0})	(maker written in the file: {0})
+새 자리로 옮기기	Point to the new folder
+프로그램이 없음	Program is gone
+똑같은 규칙이 또 있음	Same rule twice
+같은 규칙 {0}개 가운데 하나만 있으면 됩니다.	One of these {0} identical rules is enough.
+허용해도 막힘	Allowed but blocked
+차단 규칙 '{0}' 이(가) 늘 이깁니다.	The block rule '{0}' always wins.
+허용 규칙 끄기	Switch the allow off
+너무 넓음	Too wide
+모든 프로그램의 모든 포트에 누구나 접속할 수 있습니다.	Anyone can reach every port of every program.
+차단이 새 폴더를 따라감: {0}	Block followed to the new folder: {0}
+FireGuard '잠시 차단': {0} 에 풀립니다	FireGuard 'Block for a while': lifted at {0}
+시간이 되면 풀어 줄 Windows 작업을 만들지 못해 막지 않았습니다.	Not blocked, because the Windows task that would lift it on time could not be created.
+잠시 차단 풀기	Lift short blocks
+잠시 차단 풀림 (시각 지남)	Short block lifted (time over)
+길 묻기	Ask the wall
+시험용 가짜 방화벽입니다. 이 PC 의 방화벽이 아닙니다 (환경 변수 NETNOW_SIM).	This is a pretend firewall for testing, not the one of this PC (environment variable NETNOW_SIM).
+잠시 차단	Block for a while
+{0} 의 들어오고 나가는 연결을 잠시 막습니다. 시간이 지나면 저절로 풀립니다 (FireGuard 가 꺼져 있어도 Windows 가 풉니다).	Blocks {0} in both directions for a while. It is lifted by itself when the time is over (by Windows, even if FireGuard is closed).
+실험 기능을 모두 끄고, 실험실이 바꾼 Windows 설정(네트워크 튜닝 · 감사 정책)을 바꾸기 전 값으로 돌립니다.	Turns all lab features off and puts the Windows settings changed by Labs (network tuning, audit policy) back to their earlier values.
+실험 기능을 모두 끄고 실험실이 바꾼 Windows 설정을 원래 값으로 되돌립니다.	This turns all lab features off and restores the Windows settings changed by Labs.
+이 지점의 파일이 없습니다.	The file of this point is missing.
+FireGuard 가 적은 뒤에 파일이 바뀌어 이 지점은 쓰지 않습니다.	The file was changed after FireGuard wrote it, so this point is not used.
+포트는 80 · 80,443 · 5000-5010 처럼 적으세요 (1 ~ 65535)	Write ports like 80 · 80,443 · 5000-5010 (1 – 65535)
+※ 그 프로그램 파일이 없습니다. 경로를 확인하세요: {0}	※ That program file does not exist. Please check the path: {0}
+누가	Who
+{0} (지금)	{0} (now)
+무엇이 정하나 (지금 네트워크)	What decides (current network)
+이 프로그램에 다른 기기가 들어올 수 있는지 · 나갈 수 있는지, 어느 규칙이 그렇게 정하는지 답합니다.	Can other devices reach this program, can it connect out, and which rule decides? Get a plain answer.
+정하는 규칙 보기	Show the deciding rule
+포트만으로 묻기	Ask by port only
+찾아보기…	Browse…
+상대 주소는 192.168.0.20 처럼 적으세요	Write the address like 192.168.0.20
+프로그램을 고르거나 포트를 적으면 바로 답합니다.	Pick a program or type a port to get an answer.
+지나감	Passes
+맞는 규칙이 없어 프로필의 기본 동작이 정합니다. 기본 동작은 '상태' 화면에서 바꿉니다.	No rule fits, so the default action of the profile decides. Change it on the Status page.
+시험 중	On trial
+{0}분 뒤 되돌림	undone in {0} min
+그 전에 '그대로 둠'을 누르지 않으면 되돌립니다. FireGuard 가 꺼져 있거나 PC 를 다시 시작해도 Windows 가 되돌립니다.	Undone unless you press 'Keep it' before then. Windows does it even if FireGuard is closed or the PC restarts.
+지금 풀기	Lift now
+잠시 막은 것	Blocked for a while
+{0} 에 풀림	lifted at {0}
+규칙 지킴이	Rule keeper
+내가 모르는 사이에 바뀐 것을 찾고, 언제든 예전 모습으로 돌아갑니다.	Finds what changed behind your back and takes you back to how things were.
+밖에서 바뀐 규칙	Changed by others
+다른 프로그램이나 Windows 가 바꾼 것 {0}개	{0} change(s) by other programs or Windows
+마지막으로 본 뒤 바뀐 것이 없습니다.	Nothing changed since you last looked.
+설치 프로그램처럼 FireGuard 밖에서 바꾼 규칙을 찾습니다.	Finds rules changed outside FireGuard, for example by installers.
+점검하기	Check
+규칙 점검	Rule check-up
+막아 둔 프로그램 {0}개가 새 폴더로 옮겨 가 막히지 않습니다	{0} blocked program(s) moved to a new folder and are not blocked any more
+막아 둔 프로그램 {0}개가 새 폴더로 옮겨 가 막히지 않습니다.	{0} blocked program(s) moved to a new folder and are not blocked any more.
+듣지 않거나 겹치거나 너무 넓은 규칙을 찾습니다.	Finds rules that do nothing, repeat or are too wide.
+지점 보기	Show points
+규칙을 바꾸기 전마다 저절로 남습니다.	Kept by itself before every change.
+{0}개 · 마지막 {1}	{0} · latest {1}
+직접 고른 것 {0}개 · 막기 전에 경고하고, 확인하지 않으면 되돌립니다.	{0} chosen · you are warned before they are cut off, and it is undone unless you confirm.
+원격 접속에 쓰는 프로그램을 적어 두면, 실수로 끊기 전에 경고합니다.	List what you use for remote access and get a warning before cutting it off by mistake.
+차단이 새 폴더를 따라가기	Blocks follow to the new folder
+업데이트한 프로그램	Updated programs
+FireGuard 로 막은 프로그램이 업데이트로 app-1.0.9 → app-1.0.10 처럼 폴더를 바꾸면 새 자리도 막습니다. 30분마다 살펴봅니다.	When an update moves a program you blocked with FireGuard (app-1.0.9 → app-1.0.10), the new folder is blocked too. Checked every 30 minutes.
+차단이 새 폴더를 따라갔습니다: {0}	Blocks followed to the new folder: {0}
+FireGuard 밖에서 바뀐 규칙이 {0}개 있습니다.	{0} rule(s) were changed outside FireGuard.
+모두 고르기	Select all
+목록에서 하나 이상 고르세요.	Select at least one in the list.
+생김	New
+없어짐	Gone
+바뀜	Edited
+마지막으로 본 뒤 FireGuard 밖에서 바뀐 규칙이 없습니다.	No rules were changed outside FireGuard since you last looked.
+기준: {0}	Compared with: {0}
+{0} 뒤로 설치 프로그램 · Windows · 다른 도구가 바꾼 것입니다. 누가 바꿨는지는 Windows 가 알려 주지 않습니다.	Changed by installers, Windows or other tools since {0}. Windows does not say who did it.
+고른 것 처음대로	Put selected back
+모두 알겠음	All fine
+밖에서 바뀐 규칙을 처음대로	Put back rules changed by others
+처음대로	Put back
+고칠 규칙이 없습니다. 듣지 않거나 · 겹치거나 · 너무 넓은 규칙을 찾지 못했습니다.	Nothing to fix. No rules that do nothing, repeat or are too wide.
+살펴볼 규칙 {0}개를 찾았습니다. 확실한 것만 골라 두었습니다. 바꾸기 전에 한 번 더 보여 주고, 나중에 되돌릴 수 있습니다.	Found {0} rule(s) worth a look. Only the clear cases are selected. You see every change before it happens and can undo it later.
+고른 것 고치기	Fix selected
+무엇이	What
+고치는 법	Fix
+규칙을 바꾸기 전의 모습입니다. 저절로 남긴 것은 최근 {0}개, 직접 남긴 것은 {1}개까지 두고, 맨 처음 모습은 지우지 않습니다.	How the rules were before each change. The latest {0} automatic and {1} manual points are kept, and the very first one is never deleted.
+지금과 비교	Compare with now
+지금 모습 남기기	Save how it is now
+무엇을 바꾸기 전	Before this change
+맨 처음	Very first
+직접 남김	Saved by you
+규칙과 프로필만 담깁니다. 다른 프로그램이 지점 파일을 고치면 알아채고 쓰지 않습니다.	Contains rules and profiles only. If another program edits a point file, FireGuard notices and does not use it.
+아직 남긴 지점이 없습니다.	No points yet.
+목록에서 지점을 고르세요.	Select a point in the list.
+지금 규칙과 프로필을 지점으로 남깁니다. 알아보기 쉬운 이름을 적으세요.	Saves the current rules and profiles as a point. Give it a name you will recognise.
+지금 규칙이 그때와 똑같습니다.	The rules are exactly as they were then.
+다시 만들기	Create again
+{0} 의 모습으로	Back to {0}
+그때와 다른 것 {0}개입니다. 고른 것만 그때대로 돌립니다. Windows 가 스스로 만들고 지우는 규칙은 표시를 꺼 두었습니다.	{0} difference(s). Only the selected ones are put back. Rules that Windows creates and deletes by itself are not selected.
+고른 것 돌리기	Put selected back
+할 일	To do
+돌리기	Put back
+이 PC 를 밖에서 쓸 때 거치는 프로그램을 고르세요. 이것을 끊을 만한 일은 먼저 경고하고, 바꾼 뒤 확인하지 않으면 되돌립니다.	Choose the programs you use to reach this PC from outside. Anything that could cut them off is announced first and undone unless you confirm.
+스스로 알아본 것: {0}	Recognised by itself: {0}
+널리 쓰는 원격 접속 프로그램은 고르지 않아도 알아봅니다.	Common remote access programs are recognised without choosing them.
+원격 지원(TCP-In)	Remote Assistance (TCP-In)
+프린터가 되던 때	When the printer worked
+어떻게	How
+보기 전용입니다. 규칙을 바꾸거나 밖에서 바뀐 규칙을 찾을 수 없습니다.	View only. It cannot change rules or look for rules changed by others.
+확인 창 없이 켜져 규칙을 바로 바꿀 수 있고, 밖에서 바뀐 규칙도 찾아 둡니다 (지금 한 번만 확인).	Starts without a prompt, can change rules right away and keeps an eye on rules changed by others (confirmed once, now).
+'{0}' 프로필의 방화벽	Firewall of the '{0}' profile
+원격 접속 지키기	Keep remote access
+실행	Run
+{0} 은(는) 지금 다른 기기의 접속을 받고 있지 않습니다. 받는다면 아래와 같습니다.	{0} is not accepting connections from other devices right now. If it did, this is what would happen.

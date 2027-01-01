@@ -23,7 +23,8 @@ namespace NetNow
             var o = owner ?? this;
             if (!CanEdit) { Dialogs.Error(o, "관리자 권한이 필요합니다. FireGuard 를 관리자 권한으로 다시 실행하세요."); return false; }
             if (set.Items.Count == 0) { Dialogs.Info(o, I18n.T("바꿀 것이 없습니다.") + (notes?.Count > 0 ? "\n\n" + string.Join("\n", notes.Select(x => "※ " + x)) : "")); return false; }
-            var src = Src; List<Risk> risks = null; bool done = false, busy = false; string err = null;
+            var src = Src; List<Risk> risks = null; bool done = false, busy = false, fuse = false; string err = null; int sec = 0;
+            bool timed = run == null && !set.Kind.StartsWith("undo:");   // 잠깐 · 묶음처럼 스스로 끝나는 일이 아니면 시험 기간을 고를 수 있음
             if (quiet && !_demo)
             {
                 UseWaitCursor = true; Cursor.Current = Cursors.WaitCursor;
@@ -37,25 +38,27 @@ namespace NetNow
                 b.Body.Controls.Add(Plain(string.Join("\n", lines.Take(10)) + (lines.Count > 10 ? "\n" + I18n.F("(외 {0}개)", lines.Count - 10) : "")));
                 if (notes?.Count > 0) b.Body.Controls.Add(Plain(string.Join("\n", notes.Distinct().Take(6).Select(x => "※ " + x)), T.Cur.SubText));
                 var risk = Plain(I18n.T("끊기는 것이 없는지 살펴보는 중…"), T.Cur.SubText); b.Body.Controls.Add(risk);
-                var sure = new TCheck("끊겨도 괜찮습니다 (바꾼 뒤 30초 안에 확인하지 않으면 저절로 되돌립니다)") { Visible = false }; b.Body.Controls.Add(sure);
+                var sure = new TCheck("끊겨도 괜찮습니다 (바꾼 뒤 확인하지 않으면 저절로 되돌립니다)") { Visible = false }; b.Body.Controls.Add(sure); var net = Plain("", T.Cur.SubText); net.Visible = false; b.Body.Controls.Add(net);
+                var tcap = L.Text("시험 삼아 바꿀까요? (그 시간 안에 '그대로 둠'을 누르지 않으면 되돌립니다)", true); var test = new TCombo(250, I18n.T("아니요, 바로 바꾸기"), I18n.T("10분 시험"), I18n.T("30분 시험"), I18n.T("2시간 시험")); tcap.Visible = test.Visible = false; b.Body.Controls.Add(tcap); b.Body.Controls.Add(test);
                 b.Body.Controls.Add(L.Text("왜 바꾸나요? (비워 두어도 됩니다 · 나중에 규칙 목록에서 보입니다)", true));
                 var why = new TInput(560) { Text = set.Why }; why.Box.MaxLength = 300; b.Body.Controls.Add(why);
                 void Show()
                 {
                     var l = risks ?? new List<Risk>(); risk.Text = l.Count == 0 ? I18n.T("✓ 원격 접속과 인터넷 연결에 필요한 길은 그대로입니다.") : string.Join("\n", l.Take(6).Select(x => (x.Level >= 2 ? "⚠ " : "※ ") + x.Text));
-                    risk.ForeColor = l.Count == 0 ? T.Cur.SubText : T.Cur.Warn; sure.Visible = Guard.Danger(l); if (b.IsHandleCreated) b.FitHeight();
+                    risk.ForeColor = l.Count == 0 ? T.Cur.SubText : T.Cur.Warn; sure.Visible = net.Visible = Guard.Danger(l); tcap.Visible = test.Visible = timed && fuse;
+                    net.Text = fuse ? I18n.T("연결이 끊기거나 FireGuard 가 꺼져도 시간이 되면 Windows 가 되돌립니다.") : I18n.T("이 바꾸기는 FireGuard 가 켜져 있어야 되돌릴 수 있습니다. 확인할 때까지 FireGuard 를 끄지 마세요."); if (b.IsHandleCreated) b.FitHeight();
                 }
-                if (risks != null) Show();
-                else if (_demo) { risks = _demoRisks ?? new List<Risk>(); Show(); }
-                else b.Shown += async (s, e) => { List<Risk> r; try { r = await Task.Run(() => Guard.Check(set, src)); } catch (Exception ex) { r = new List<Risk> { new Risk { Level = 2, Text = ex.GetBaseException().Message } }; } if (b.IsDisposed) return; risks = r; Show(); };
+                if (risks != null && _demo) Show();
+                else if (_demo) { risks = _demoRisks ?? new List<Risk>(); fuse = true; Show(); }
+                else b.Shown += async (s, e) => { List<Risk> r; try { var (x, y) = await Task.Run(() => (risks ?? Guard.Check(set, src), Trials.CanFuse(set, src))); r = x; fuse = y; } catch (Exception ex) { r = new List<Risk> { new Risk { Level = 2, Text = ex.GetBaseException().Message } }; } if (b.IsDisposed) return; risks = r; Show(); };
                 b.CanClose = res =>
                 {
                     if (res != 0) return !busy; if (busy) return false;
                     if (risks == null) return false;                                                    // 아직 살펴보는 중
                     if (Guard.Danger(risks) && !sure.Checked) { Dialogs.Info(b, "위의 경고를 읽고 '끊겨도 괜찮습니다'를 켜야 실행할 수 있습니다."); return false; }
                     set.Why = why.Text.Trim(); if (_demo) { done = true; return true; }
-                    busy = true; b.Body.Enabled = false; bool trial = Guard.Danger(risks);
-                    Task.Run(() => { try { if (trial) Changes.CommitTrial(set, src, run); else if (run != null) run(); else Changes.Commit(set, src); } catch (Exception ex) { Kit.Log("바꾸기 실패: " + ex.GetBaseException().Message); err = ex.Message; } })
+                    busy = true; b.Body.Enabled = false; bool trial = Guard.Danger(risks); sec = test.Visible && test.SelectedIndex > 0 ? new[] { 0, 10, 30, 120 }[test.SelectedIndex] * 60 : 0;
+                    Task.Run(() => { try { if (trial || sec > 0) Trials.Start(set, src, run, sec > 0 ? sec : Trials.Sec); else if (run != null) run(); else Changes.Commit(set, src); } catch (Exception ex) { Kit.Log("바꾸기 실패: " + ex.GetBaseException().Message); err = ex.Message; } })
                         .ContinueWith(t => { busy = false; done = err == null; if (!b.IsDisposed) { b.Result = done ? 0 : 1; b.Close(); } }, TaskScheduler.FromCurrentSynchronizationContext());
                     return false;
                 };
@@ -63,7 +66,8 @@ namespace NetNow
             }, 660);
             if (err != null) { Dialogs.Error(o, I18n.T("바꾸지 못해 처음대로 되돌렸습니다") + " — " + err); return false; }
             if (!done || _demo) return done;
-            if (Guard.Danger(risks) && !Keep(set, o)) return true;    // 되돌렸어도 화면은 다시 읽어야 함
+            if (sec > 0) { Banner(I18n.F("시험 중: {0} — {1} 안에 '그대로 둠'을 누르지 않으면 되돌립니다.", set.Title, Span_(sec / 60)), ("그대로 둠", () => { if (Try(() => Trials.Keep(Src), "그대로 둠")) { Banner(null); RefreshPage(); } }, true), ("지금 되돌리기", () => { if (Try(() => Trials.Undo(Src), "되돌리기")) { Banner(null); RefreshPage(); } }, false)); return true; }
+            if (Guard.Danger(risks) && Trials.Now(src) != null && !Keep(set, o)) return true;    // 되돌렸어도 화면은 다시 읽어야 함
             AfterChange(set); return true;
         }
         static List<Risk> _demoRisks;
@@ -77,7 +81,7 @@ namespace NetNow
         }
         void UndoSet(ChangeSet s)
         {
-            if (s.Kind.StartsWith("temp:") || s.Kind.StartsWith("situation:")) { if (Try(() => Changes.Undo(s, Src), "되돌리기")) RefreshPage(); return; }
+            if (s.Kind.StartsWith("temp:") && TempAllow.List(Src).Any(t => t.Id == s.Kind.Substring(5)) || s.Kind.StartsWith("situation:") && Situations.Now(Src)?.Set.Id == s.Id) { if (Try(() => Changes.Undo(s, Src), "되돌리기")) RefreshPage(); return; }
             var notes = new List<string>(); ChangeSet u = null;
             if (!Try(() => u = Changes.PlanUndo(s, Src.Rules(), notes), "되돌리기")) return;
             if (Change(u, I18n.F("{0} 에 바꾼 것을 되돌립니다.", s.Time.ToString("g")), notes, "되돌리기", run: () => { Changes.Commit(u, Src); Changes.MarkUndone(s.Id, Src); })) RefreshPage();
@@ -86,13 +90,13 @@ namespace NetNow
         /// <summary>바꾼 뒤 30초: '그대로 둠'을 누르지 않으면 되돌림. 남겼으면 true</summary>
         bool Keep(ChangeSet set, IWin32Window o)
         {
-            int left = Changes.TrialSec; Label n = null; string Text_() => I18n.F("{0}초 뒤에 저절로 되돌립니다. 원격으로 보고 있다면 화면이 계속 움직이는지 확인하세요.", left);
+            int left = Trials.Sec; Label n = null; string Text_() => I18n.F("{0}초 뒤에 저절로 되돌립니다. 원격으로 보고 있다면 화면이 계속 움직이는지 확인하세요.", left);
             int r = Dialogs.Custom(o, "연결이 살아 있나요?", I18n.F("'{0}' 을(를) 실행했습니다.", set.Title), new[] { I18n.T("그대로 둠"), I18n.T("되돌리기") }, b =>
             {
                 n = Plain(Text_()); b.Body.Controls.Add(n);
                 var t = new Timer { Interval = 1000 }; t.Tick += (s, e) => { if (--left <= 0) { t.Stop(); b.Result = -1; b.Close(); } else n.Text = Text_(); }; b.Shown += (s, e) => t.Start(); b.FormClosed += (s, e) => t.Dispose();
             }, 520);
-            try { if (r == 0) { Changes.KeepTrial(Src); return true; } Changes.TrialSweep(Src, true); Banner(I18n.F("되돌렸습니다: {0}", set.Title), ("닫기", () => Banner(null), false)); }
+            try { if (r == 0) { if (Trials.Keep(Src) != null) return true; } else Trials.Sweep(Src, true); Banner(I18n.F("되돌렸습니다: {0}", set.Title), ("닫기", () => Banner(null), false)); }
             catch (Exception ex) { Fail(set, ex, o); }
             return false;
         }
@@ -107,13 +111,15 @@ namespace NetNow
             {
                 var l = new List<string>(); void Do(Func<string> f) { try { var s = f(); if (!string.IsNullOrEmpty(s)) l.Add(s); } catch (Exception ex) { Kit.Log("돌보기 실패: " + ex.GetBaseException().Message); } }
                 Do(() => Changes.Recover(Src) is string a ? I18n.F("끝내지 못한 일을 되돌렸습니다: {0}", a) : null);
-                Do(() => Changes.TrialSweep(Src) is string b ? I18n.F("확인을 받지 못해 되돌렸습니다: {0}", b) : null);
+                Do(() => Trials.Sweep(Src) is string b ? I18n.F("확인을 받지 못해 되돌렸습니다: {0}", b) : null);
                 Do(() => { var c = TempAllow.Sweep(Src, deep); return c.Count > 0 ? I18n.F("닫았습니다: {0}", string.Join(", ", c)) : null; });
                 Do(() => Situations.Sweep(Src, deep) is string d ? I18n.F("상황 묶음 '{0}' 이(가) 시간이 지나 끝났습니다.", d) : null);
+                Do(() => { int n = TempBlock.Sweep(Src, deep); return n > 0 ? I18n.F("잠시 막은 규칙 {0}개를 풀었습니다.", n) : null; });
+                if (deep) try { l.AddRange(WallDeep(Src)); } catch (Exception ex) { Kit.Log("규칙 지킴이 실패: " + ex.GetBaseException().Message); }
                 return l;
             });
             _careBusy = false; if (IsDisposed || said.Count == 0) return;
-            Banner(string.Join("  ", said), ("바꾼 기록", () => { Banner(null); HistoryDialog(); }, false), ("닫기", () => Banner(null), false));
+            bool outside = _told; _told = false; Banner(string.Join("  ", said), outside ? ("살펴보기", () => { Banner(null); ShowPage("home"); var _ = OutsideDialog(); }, true) : ("바꾼 기록", () => { Banner(null); HistoryDialog(); }, false), ("닫기", () => Banner(null), false));
             if (Page == "home") RefreshPage();
         }
 
@@ -135,6 +141,7 @@ namespace NetNow
                     + "\n" + I18n.T("그때 FireGuard 가 꺼져 있으면 닫힌 채로 두었다가, 다음에 관리자 권한으로 켤 때 되돌립니다.")));
             }
             else if (ps.Any(p => p.Current && p.Type == 4)) Full(c, Sub("지금은 '공용' 네트워크입니다. 믿을 수 없는 곳이라면 '밖'을 켜 두세요."));
+            TrialRow(c); BlockRows(c);
             foreach (var t in temps)
             {
                 var x = t; var end = Btn("지금 닫기"); end.Click += (s, e) => { if (Try(() => TempAllow.End(x.Id, src, I18n.T("직접 끝냄")), "닫기")) RefreshPage(); };

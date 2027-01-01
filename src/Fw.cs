@@ -31,7 +31,10 @@ namespace NetNow
         public string ProtocolText => Fw.ProtocolName(Protocol);
         public string PortsText => string.IsNullOrEmpty(LocalPorts) || LocalPorts == "*" ? (string.IsNullOrEmpty(RemotePorts) || RemotePorts == "*" ? I18n.T("모두") : I18n.T("원격 ") + RemotePorts) : LocalPorts;
         public string ProfilesText => Fw.ProfilesName(Profiles);
-        public string AppText => !string.IsNullOrEmpty(App) ? Path.GetFileName(App) : !string.IsNullOrEmpty(Service) ? I18n.T("서비스 ") + Service : I18n.T("모든 프로그램");
+        public string AppText => !string.IsNullOrEmpty(App) ? FileOf(App) : !string.IsNullOrEmpty(Service) ? I18n.T("서비스 ") + Service : I18n.T("모든 프로그램");
+        /// <summary>보여 줄 이름 (속이는 글자를 눈에 띄게)</summary>
+        public string ShowName => Odd.Clean(Name);
+        static string FileOf(string p) { try { return Odd.Clean(Path.GetFileName(p)); } catch { return Odd.Clean(p); } }
         public string AppFull => Fw.Expand(App);
         public FwRule Clone() => (FwRule)MemberwiseClone();
     }

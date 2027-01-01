@@ -18,13 +18,19 @@ namespace NetNow
         /// <summary>--dry-run 이면 보여만 주고, 원격 접속이 끊길 만하면 --force 없이는 하지 않음 (3). --why "이유"</summary>
         public static int Commit(ChangeSet set, string[] argv, bool show = true, List<string> notes = null, Action run = null)
         {
-            bool dry = argv.Contains("--dry-run"), force = argv.Contains("--force"); int w = Array.IndexOf(argv, "--why"); if (w >= 0 && w + 1 < argv.Length) set.Why = argv[w + 1]; set.By = "cli";
+            bool dry = argv.Contains("--dry-run"), force = argv.Contains("--force"); int ti = Array.IndexOf(argv, "--trial"), trial = ti < 0 ? 0 : ti + 1 < argv.Length ? Minutes(argv[ti + 1]) : -1; if (ti >= 0 && (trial < 1 || trial > Trials.MaxSec / 60)) { Cli.Err("--trial 1m-2h"); return 2; } int w = Array.IndexOf(argv, "--why"); if (w >= 0 && w + 1 < argv.Length) set.Why = argv[w + 1]; set.By = "cli";
             if (!dry && !Admin()) return 1;
-            var risks = Guard.Check(set, Src); bool stop = Guard.Danger(risks) && !force && !dry;
+            var risks = Guard.Check(set, Src); bool stop = Guard.Danger(risks) && !force && trial == 0 && !dry;
             if (Cli.Json && show) Cli.JsonOut(MiniJson.O("ok", !stop, "dryRun", dry, "plan", J(set.Lines()), "notes", J(notes ?? new List<string>()), "risks", risks.Select(r => (object)MiniJson.O("level", (double)r.Level, "text", r.Text)).ToList()));
             else { if (show) foreach (var l in set.Lines()) Cli.Out(l); foreach (var n in notes ?? new List<string>()) Cli.Out("  ※ " + n); foreach (var r in risks) Cli.Err((r.Level >= 2 ? "⚠ " : "※ ") + r.Text); }
-            if (stop) { Cli.Err(I18n.T("바꾸지 않았습니다. 끊겨도 괜찮으면 --force 를 붙이세요.")); return 3; }
-            if (dry) return 0; if (run != null) run(); else Changes.Commit(set, Src); return 0;
+            if (stop) { Cli.Err(I18n.T("바꾸지 않았습니다. 끊겨도 괜찮으면 --force 를 붙이세요.") + " " + I18n.T("--trial 10m 을 붙이면 그 안에 'fireguard trial keep' 을 하지 않을 때 저절로 되돌립니다.")); return 3; }
+            if (dry) return 0;
+            if (trial > 0)
+            {
+                if (!Trials.Start(set, Src, run, trial * 60)) { if (!Cli.Json) Cli.Out(I18n.T("바꿀 것이 없습니다.")); return 0; }
+                if (!Cli.Json) Cli.Out(I18n.F("시험 중입니다. {0} 까지 'fireguard trial keep' 을 하지 않으면 되돌립니다 (FireGuard 가 꺼져 있어도 Windows 가 되돌립니다).", Trials.Now(Src)?.Until.ToString("HH:mm:ss"))); return 0;
+            }
+            if (run != null) run(); else Changes.Commit(set, Src); return 0;
         }
 
         static int Minutes(string s)
@@ -35,7 +41,7 @@ namespace NetNow
 
         public static int Run(string cmd, List<string> a, string[] argv)
         {
-            bool json = Cli.Json; foreach (var f in new[] { "--dry-run", "--force" }) Cli.Flag(a, f); Cli.Opt(a, "--why");
+            bool json = Cli.Json; foreach (var f in new[] { "--dry-run", "--force" }) Cli.Flag(a, f); Cli.Opt(a, "--why"); Cli.Opt(a, "--trial");
             if (Src.Simulated && !json) Cli.Err(I18n.T("(시험용 가짜 방화벽 — 이 PC 의 규칙은 바뀌지 않습니다)"));
             string sub = a.Count > 0 ? a[0].ToLowerInvariant() : "";
             switch (cmd)
@@ -56,15 +62,19 @@ namespace NetNow
                     }
                     if (sub == "sweep" || sub == "end")
                     {
-                        if (!Admin()) return 1; if (sub == "sweep") { Changes.Recover(Src); Changes.TrialSweep(Src); foreach (var t in TempAllow.Sweep(Src)) Cli.Out(I18n.F("닫았습니다: {0}", t)); var s = Situations.Sweep(Src); if (s != null) Cli.Out(I18n.F("상황 묶음 '{0}' 이(가) 시간이 지나 끝났습니다.", s)); return 0; }
+                        if (!Admin()) return 1; if (sub == "sweep") { Changes.Recover(Src); Trials.Sweep(Src); TempBlock.Sweep(Src, true); foreach (var t in TempAllow.Sweep(Src)) Cli.Out(I18n.F("닫았습니다: {0}", t)); var s = Situations.Sweep(Src); if (s != null) Cli.Out(I18n.F("상황 묶음 '{0}' 이(가) 시간이 지나 끝났습니다.", s)); return 0; }
                         if (a.Count < 2) { Cli.Err("fireguard temp end <id>|all"); return 2; } var hit = TempAllow.List(Src).Where(t => a[1] == "all" || t.Id == a[1]).ToList(); if (hit.Count == 0 && a[1] != "all") { Cli.Err(I18n.T("잠깐 열어 둔 것이 없습니다.")); return 1; }
                         foreach (var t in hit) { TempAllow.End(t.Id, Src, I18n.T("직접 끝냄")); Cli.Out(I18n.F("닫았습니다: {0}", t.Title)); } return 0;
                     }
-                    if (sub != "allow" || a.Count < 2) { Cli.Err("fireguard temp allow <exe|port> --for 30m [--port n] [--udp] [--from home|any] | temp list | temp end <id>|all"); return 2; }
-                    int min = Minutes(Cli.Opt(a, "--for", "30m")); string from = Cli.Opt(a, "--from", "home"), ps = Cli.Opt(a, "--port"); bool udp = Cli.Flag(a, "--udp"), isPort = a[1].All(char.IsDigit); int port = 0;
+                    if (sub == "block" && a.Count >= 2)
+                    {
+                        int bm = Minutes(Cli.Opt(a, "--for", "1h")); if (bm < 1 || bm > 24 * 60) { Cli.Err("--for 30m|2h"); return 2; } var bs = TempBlock.Plan(Program.Exe(a[1]), bm); return Commit(bs, argv, true, null, () => TempBlock.Start(bs, Src));
+                    }
+                    if (sub != "allow" || a.Count < 2) { Cli.Err("fireguard temp allow <exe|port> --for 30m [--port n] [--udp] [--from home|any] | temp block <exe> --for 1h | temp list | temp end <id>|all"); return 2; }
+                    int min = Minutes(Cli.Opt(a, "--for", "30m")); string from = Cli.Opt(a, "--from", "home"), ps = Cli.Opt(a, "--port"); bool udp = Cli.Flag(a, "--udp"), isPort = a[1] != "" && a[1].All(char.IsDigit); int port = 0;
                     if (min < 0 || from != "home" && from != "any" || (isPort || ps != null) && (!int.TryParse(isPort ? a[1] : ps, out port) || port < 1 || port > 65535)) { Cli.Err("--for 30m|2h · --from home|any · 1-65535"); return 2; }
                     if (from == "any" && !Cli.Yes && !argv.Contains("--dry-run")) { Cli.Err(I18n.T("바꾸지 않았습니다. 정말 열려면 --yes 를 붙이세요.")); return 1; }
-                    var notes = new List<string>(); var set = TempAllow.Plan(isPort ? "" : Path.GetFullPath(a[1]), udp, port, min, from == "any", Src, Src.Rules(), Src.Profiles(), notes);
+                    var notes = new List<string>(); var set = TempAllow.Plan(isPort ? "" : Program.Exe(a[1]), udp, port, min, from == "any", Src, Src.Rules(), Src.Profiles(), notes);
                     return Commit(set, argv, true, notes, () => TempAllow.Start(set, Clock.Now.AddMinutes(min), Src));
                 }
                 case "situation":
@@ -83,11 +93,11 @@ namespace NetNow
                 }
                 case "history":
                 {
-                    var l = Changes.History(Src);
+                    var l = Changes.History(Src); SituationOn on_() => Situations.Now(Src);
                     if (sub == "undo")
                     {
                         if (a.Count < 2) { Cli.Err("fireguard history undo <id>"); return 2; } var s = l.FirstOrDefault(x => x.Id == a[1]); if (s == null || s.Undone || s.Kind.EndsWith("-end")) { Cli.Err(I18n.T("되돌릴 수 있는 기록이 아닙니다.")); return 1; }
-                        if (s.Kind.StartsWith("temp:") || s.Kind.StartsWith("situation:")) { if (!Admin()) return 1; Changes.Undo(s, Src, "cli"); return 0; }
+                        if (s.Kind.StartsWith("temp:") && TempAllow.List(Src).Any(t => t.Id == s.Kind.Substring(5)) || s.Kind.StartsWith("situation:") && on_()?.Set.Id == s.Id) { if (!Admin()) return 1; Changes.Undo(s, Src, "cli"); return 0; }
                         var n = new List<string>(); var u = Changes.PlanUndo(s, Src.Rules(), n); return Commit(u, argv, true, n, () => { Changes.Commit(u, Src); Changes.MarkUndone(s.Id, Src); });
                     }
                     if (json) { Cli.JsonOut(l.Select(s => (object)MiniJson.O("id", s.Id, "time", s.Time.ToString("o"), "title", s.Title, "why", s.Why, "by", s.By, "undone", s.Undone, "changes", J(s.Lines()))).ToList()); return 0; }
@@ -97,6 +107,52 @@ namespace NetNow
                 {
                     if (a.Count == 0) { Cli.Err($"fireguard note <{I18n.T("규칙 이름")}> [\"{I18n.T("이유")}\"]"); return 2; } var hit = Src.Rules().Where(r => r.Name == a[0]).ToList(); if (hit.Count == 0) { Cli.Err(I18n.T("그 이름의 규칙이 없습니다")); return 1; }
                     if (a.Count > 1) foreach (var r in hit) Reasons.Set(r, a[1], Src); foreach (var r in hit) Cli.Out(r.Name + "  — " + Reasons.Of(r, Src)); return 0;
+                }
+                case "trial":
+                {
+                    var t = Trials.Now(Src);
+                    if (sub == "keep" || sub == "undo") { if (!Admin()) return 1; if (t == null) { Cli.Err(I18n.T("시험 중인 것이 없습니다.")); return 1; } Cli.Out(sub == "keep" ? I18n.F("그대로 둡니다: {0}", Trials.Keep(Src)) : I18n.F("되돌렸습니다: {0}", Trials.Undo(Src, "cli"))); return 0; }
+                    if (sub != "" && sub != "status") { Cli.Err("fireguard trial [status] | keep | undo"); return 2; }
+                    if (json) Cli.JsonOut(MiniJson.O("on", t != null, "title", t?.Title ?? "", "until", t?.Until.ToString("o") ?? "", "windowsWillUndo", t?.Fused ?? false)); else Cli.Out(t == null ? I18n.T("시험 중인 것이 없습니다.") : t.Title + "  ~ " + t.Until.ToString("HH:mm:ss")); return 0;
+                }
+                case "ask":
+                {
+                    bool udp = Cli.Flag(a, "--udp"), o = Cli.Flag(a, "--out"); Cli.Flag(a, "--in"); string ps = Cli.Opt(a, "--port"), from = Cli.Opt(a, "--from"); IPAddress ip = null; int port = 0;
+                    if (a.Count == 0 || a[0] == "") { Cli.Err("fireguard ask <exe|port> [--port n] [--udp] [--out] [--from ip]"); return 2; } bool num = a[0].All(char.IsDigit);
+                    if ((num || ps != null) && (!int.TryParse(num ? a[0] : ps, out port) || port < 1 || port > 65535) || from != null && !IPAddress.TryParse(from, out ip)) { Cli.Err("1-65535 · --from 192.168.0.20"); return 2; }
+                    var r = Ask.Of(num ? "" : Program.Exe(a[0]), port, udp, o ? Dir.Out : Dir.In, ip, Src);
+                    if (json) { Cli.JsonOut(MiniJson.O("program", r.Exe, "direction", o ? "out" : "in", "protocol", udp ? "UDP" : "TCP", "listening", r.Listening, "answer", Ask.Sentence(r), "rows", r.Rows.Select(x => (object)MiniJson.O("from", x.Key, "address", x.Ip.ToString(), "port", (double)x.Port, "pass", x.By[0].Pass, "why", x.By[0].Why, "rule", x.By[0].Rule?.Name ?? "", "profiles", x.By.ToDictionary(v => v.Profile == 1 ? "domain" : v.Profile == 2 ? "private" : "public", v => (object)v.Pass))).ToList(), "notes", J(r.Notes))); return 0; }
+                    Cli.Out(Ask.Sentence(r)); foreach (var x in r.Rows) Cli.Out($"  {(x.By[0].Pass ? "○" : "✕")} {x.Who} · {x.Port}  — {x.By[0].Why}"); foreach (var n in r.Notes) Cli.Out("  ※ " + n); return 0;
+                }
+                case "check":
+                {
+                    bool fix = Cli.Flag(a, "--fix"); var l = Checkup.Run(Src.Rules(), Src);
+                    if (fix) { var sure = l.Where(x => x.Pick).ToList(); if (sure.Count == 0) { Cli.Out(I18n.T("바꿀 것이 없습니다.")); return 0; } return Commit(new ChangeSet { Title = I18n.F("규칙 점검: {0}개 고치기", sure.Count) }.Do(sure.Select(x => x.Fix)), argv); }
+                    if (json) { Cli.JsonOut(l.Select(x => (object)MiniJson.O("kind", x.Kind, "rule", x.Rule.Name, "program", x.Rule.App, "text", x.Text, "fix", x.Fix.Line(), "sure", x.Pick)).ToList()); return 0; }
+                    foreach (var x in l) Cli.Out($"{(x.Pick ? "●" : "○")} {x.Title}  {x.Rule.ShowName}  — {x.Text}"); Cli.Out(l.Count == 0 ? I18n.T("고칠 규칙이 없습니다.") : I18n.F("{0}개 · ● 는 --fix 로 고칠 수 있습니다", l.Count)); return 0;
+                }
+                case "points":
+                {
+                    var l = Points.List(Src); if (sub == "make") { if (!Admin()) return 1; var p = Points.Make(Src, a.Count > 1 ? a[1] : I18n.F("{0} 의 모습", Clock.Now.ToString("g")), true); Cli.Out(p.Id); return 0; }
+                    if (sub == "diff" || sub == "restore")
+                    {
+                        var p = a.Count > 1 ? l.FirstOrDefault(x => x.Id == a[1]) : null; if (p == null) { Cli.Err(I18n.T("그런 지점이 없습니다. 'fireguard points' 로 번호를 보세요.")); return 1; } var d = Points.PlanBack(p, Src); bool all = Cli.Flag(a, "--all"); var set = new ChangeSet { Title = I18n.F("지점으로 돌아가기: {0}", p.Time.ToString("g")) }.Do(d.Where(c => all || !Points.ByWindows(c)));
+                        if (sub == "restore") return Commit(set, argv); if (json) Cli.JsonOut(J(set.Lines())); else { foreach (var x in set.Lines()) Cli.Out(x); Cli.Out(I18n.F("{0}개", set.Items.Count)); } return 0;
+                    }
+                    if (sub != "") { Cli.Err("fireguard points | make [name] | diff <id> | restore <id> [--all]"); return 2; }
+                    if (json) { Cli.JsonOut(l.Select(p => (object)MiniJson.O("id", p.Id, "time", p.Time.ToString("o"), "title", p.Title, "kind", p.Kind, "rules", (double)p.Rules)).ToList()); return 0; } foreach (var p in l) Cli.Out($"{p.Id}  {p.Time:yyyy-MM-dd HH:mm}  {p.Rules,5}  {p.Title}"); Cli.Out(I18n.F("{0}개", l.Count)); return 0;
+                }
+                case "outside":
+                {
+                    if (!Admin()) return 1; if (sub == "accept") { Points.Accept(Src); return 0; } if (sub != "") { Cli.Err("fireguard outside [accept]"); return 2; }
+                    var l = Points.Outside(Src); if (json) { Cli.JsonOut(l.Select(c => (object)MiniJson.O("kind", c.Kind, "rule", (c.After ?? c.Before)?.Name ?? "", "line", c.Line())).ToList()); return 0; } foreach (var c in l) Cli.Out(c.Line()); Cli.Out(I18n.F("FireGuard 밖에서 바뀐 규칙 {0}개", l.Count)); return 0;
+                }
+                case "lifeline":
+                {
+                    var l = Guard.Lifeline(Src);
+                    if ((sub == "add" || sub == "remove") && a.Count > 1) { if (sub == "add") l.Add(Program.Exe(a[1])); else if (l.RemoveAll(x => x.Equals(a[1], StringComparison.OrdinalIgnoreCase) || Path.GetFileNameWithoutExtension(x).Equals(Path.GetFileNameWithoutExtension(a[1]), StringComparison.OrdinalIgnoreCase)) == 0) { Cli.Err(I18n.T("목록에 없습니다.")); return 1; } Guard.SetLifeline(l, Src); l = Guard.Lifeline(Src); }
+                    else if (sub != "") { Cli.Err("fireguard lifeline [add|remove <exe>]"); return 2; }
+                    if (json) Cli.JsonOut(J(l)); else foreach (var x in l) Cli.Out(x); return 0;
                 }
                 case "rewind":
                 {
@@ -121,11 +177,18 @@ namespace NetNow
             Cli.Out("  today                                 " + I18n.T("오늘 밖으로 연결한 프로그램"));
             Cli.Out("  temp allow <exe|port> --for 30m [--port n] [--udp] [--from home|any]   " + I18n.T("잠깐만 허용 (관리자)"));
             Cli.Out("  temp list | temp end <id>|all         " + I18n.T("잠깐 연 것 보기 · 지금 닫기"));
+            Cli.Out("  temp block <exe> --for 1h             " + I18n.T("잠시 차단 (관리자)"));
+            Cli.Out("  ask <exe|port> [--port n] [--udp] [--out] [--from ip]   " + I18n.T("들어올 수 있는지 · 나갈 수 있는지, 어느 규칙이 정하는지"));
+            Cli.Out("  check [--fix]                         " + I18n.T("듣지 않거나 겹치거나 너무 넓은 규칙 찾기"));
+            Cli.Out("  points [make \"x\" | diff <id> | restore <id>]   " + I18n.T("되돌아갈 지점"));
+            Cli.Out("  outside [accept]                      " + I18n.T("FireGuard 밖에서 바뀐 규칙 (관리자)"));
+            Cli.Out("  trial [status] | keep | undo          " + I18n.T("시험 중인 바꾸기 (관리자)"));
+            Cli.Out("  lifeline [add|remove <exe>]           " + I18n.T("끊기면 안 되는 프로그램"));
             Cli.Out("  situation [status] | on <id> [--for 2h] | off   " + I18n.T("상황 묶음 (관리자)"));
             Cli.Out("  history [undo <id>]                   " + I18n.T("FireGuard 가 바꾼 기록 · 되돌리기"));
             Cli.Out("  note <" + I18n.T("규칙 이름") + "> [\"" + I18n.T("이유") + "\"]          " + I18n.T("규칙에 이유 적기"));
             Cli.Out("  rewind [--date yyyy-MM-dd] [--at HH:mm --around 5] | practice   " + I18n.T("🧪 되감기 · 연습 결과"));
-            Cli.Out("  " + I18n.T("바꾸는 명령에 함께: --dry-run (보기만) · --why \"이유\" · --force (끊길 수 있다는 경고를 넘김)"));
+            Cli.Out("  " + I18n.T("바꾸는 명령에 함께: --dry-run (보기만) · --why \"이유\" · --force (끊길 수 있다는 경고를 넘김)") + " · " + I18n.T("--trial 10m (시험 삼아: 확인하지 않으면 되돌림)"));
         }
     }
 }

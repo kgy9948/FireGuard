@@ -44,13 +44,12 @@ namespace NetNow
         static readonly string[] ModeLabels = { "받는 중인 포트만", "연결까지 모두", "다른 기기에서 접속 가능한 것만" };
         static readonly string[] AutoLabels = { "끔", "2초", "5초", "10초" };
         static string[] AutoShown => new[] { E("끔", "Off"), "2초", "5초", "10초" };
-        static readonly (string key, string title, string desc)[] PlainLabs =
+        internal static readonly (string key, string title, string desc)[] PlainLabs =
         {
             (Labs.ListenAlert, "새로 열린 포트 알림", "창이 열려 있는 동안 어떤 프로그램이 다른 기기에서 접속할 수 있는 포트를 새로 열면 알려 줍니다."),
             (Labs.ConnLog, "연결 기록", "창이 열려 있는 동안 새로 맺어진 연결을 모아 두고 CSV 로 저장할 수 있습니다."),
             (Labs.Rewind, "연결 되감기", "어떤 프로그램이 언제 어디에 연결돼 있었는지 이 PC 에만 적어 두고 되돌아봅니다."),
             (Labs.Practice, "연습 모드", "막는 규칙을 진짜로 넣기 전에 무엇이 막혔을지 적어 봅니다."),
-            (Labs.TempBlock, "일시 차단", "프로그램의 연결을 15분 ~ 8시간만 막고, 시간이 지나면 규칙을 지웁니다."),
             (Labs.BlockedLog, "차단된 연결 보기", "Windows 방화벽이 막은 연결을 보안 로그에서 읽어 보여 줍니다."),
             (Labs.Quality, "연결 품질 측정", "ping 30번으로 지연 · 흔들림(지터) · 손실을 잽니다."),
         };
@@ -598,7 +597,7 @@ namespace NetNow
                 using (var w = Offscreen(new SetupWizard(null, 4)))
                 {
                     w.Show(); Pump(300);
-                    for (int i = 0; i < 6; i++) w.Key(Keys.Tab);   // 실험 5개 다음 = 첫 시스템 튜닝
+                    for (int i = 0; i <= SetupWizard.PlainLabs.Length; i++) w.Key(Keys.Tab);   // 보통 실험들 다음 = 첫 시스템 튜닝
                     w.Key(Keys.Space); w.Key(Keys.Enter); Pump(150);
                     Check(w.Step == 4 && !Labs.On(Tweaks.All[0].Key), "system tweak is not applied without its warning (stays on step)");
                     w.Key(Keys.Escape); Pump(100);

@@ -25,6 +25,9 @@ namespace NetNow
 
         public static bool Skip(IPAddress ip) => ip == null || IPAddress.IsLoopback(ip) || ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any) || ip.Equals(IPAddress.IPv6None);
 
+        /// <summary>이름은 상대 쪽 DNS 가 마음대로 적어 보낸 글: 이름에 쓰는 글자만 남김</summary>
+        internal static string Host(string s) => new string((s ?? "").Where(c => c < 128 && (char.IsLetterOrDigit(c) || c == '.' || c == '-' || c == '_' || c == ':')).Take(253).ToArray());
+
         /// <summary>아는 이름 (모르면 "" 를 주고 뒤에서 찾기 시작)</summary>
         public static string Name(IPAddress ip)
         {
@@ -44,7 +47,7 @@ namespace NetNow
                     var t = Dns.GetHostEntryAsync(ip);
                     if (await Task.WhenAny(t, Task.Delay(3000)) == t && t.Status == TaskStatus.RanToCompletion)
                     {
-                        name = t.Result.HostName ?? "";
+                        name = Host(t.Result.HostName);
                         if (name == k) name = "";
                     }
                 }
@@ -59,9 +62,9 @@ namespace NetNow
 
     public static class Labs
     {
-        public const string ListenAlert = "listenAlert", ConnLog = "connLog", TempBlock = "tempBlock", BlockedLog = "blockedLog", Quality = "quality", Rewind = "rewind", Practice = "practice";
+        public const string ListenAlert = "listenAlert", ConnLog = "connLog", BlockedLog = "blockedLog", Quality = "quality", Rewind = "rewind", Practice = "practice";
         /// <summary>모든 실험 기능 키 ('모두 되돌리기'에서 끔)</summary>
-        public static string[] AllKeys => new[] { ListenAlert, ConnLog, Rewind, Practice, TempBlock, BlockedLog, Quality }.Concat(Tweaks.All.Select(t => t.Key)).ToArray();
+        public static string[] AllKeys => new[] { ListenAlert, ConnLog, Rewind, Practice, BlockedLog, Quality }.Concat(Tweaks.All.Select(t => t.Key)).ToArray();
         public static bool On(string name) => Kit.GetBool("lab." + name, false);
         public static void Set(string name, bool on) => Kit.Set("lab." + name, on);
     }
@@ -121,10 +124,12 @@ namespace NetNow
 
     public static class Csv
     {
-        public static string Cell(string s) => s == null ? "" : s.IndexOfAny(new[] { ',', '"', '\n', '\r' }) >= 0 ? "\"" + s.Replace("\"", "\"\"") + "\"" : s;
+        /// <summary>= + - @ 로 시작하는 칸은 표 프로그램이 수식으로 실행하지 않게 앞에 ' 를 붙임 (프로그램 · 규칙 이름은 누구나 지을 수 있음)</summary>
+        public static string Cell(string s0) { string s = Odd.Clean(s0); if (s.Length > 1 && "=+-@".IndexOf(s[0]) >= 0 && !double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out _)) s = "'" + s; return Quote(s); }
+        static string Quote(string s) => s == null ? "" : s.IndexOfAny(new[] { ',', '"', '\n', '\r' }) >= 0 ? "\"" + s.Replace("\"", "\"\"") + "\"" : s;
     }
 
-    /// <summary>🧪 일시 차단: 정한 시각까지만 걸리는 차단 규칙. 설명 칸에 끝나는 시각을 적어 두고, 지나면 NetNow 가 지운다</summary>
+    /// <summary>잠시 차단: 정한 시각까지만 걸리는 차단 규칙. 설명 칸에 끝나는 시각을 적어 두고, 지나면 지운다. FireGuard 가 꺼져 있어도 Windows 작업이 제때 지움</summary>
     public static class TempBlock
     {
         const string Tag = "FireGuard-temp-until:", OldTag = "NetNow-temp-until:";   // 옛 이름으로 걸어 둔 일시 차단도 제때 풀어야 함
@@ -136,7 +141,7 @@ namespace NetNow
             int i = r.Description.IndexOf(tag, StringComparison.Ordinal);
             if (i < 0) return null;
             var s = r.Description.Substring(i + tag.Length).Trim().Split(' ')[0];
-            return long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ticks) ? new DateTime(ticks, DateTimeKind.Utc).ToLocalTime() : (DateTime?)null;
+            return long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ticks) && ticks > 0 && ticks < DateTime.MaxValue.Ticks - TimeSpan.TicksPerDay * 2 ? new DateTime(ticks, DateTimeKind.Utc).ToLocalTime() : (DateTime?)null;
         }
 
         public static List<FwRule> Active(List<FwRule> rules) => rules.Where(r => Until(r) != null).ToList();
@@ -144,22 +149,41 @@ namespace NetNow
         /// <summary>이 프로그램의 들어오고 나가는 연결을 minutes 분 동안 막는 규칙 두 개</summary>
         public static ChangeSet Plan(string app, int minutes)
         {
-            var until = Clock.Now.AddMinutes(minutes); var set = new ChangeSet { Title = I18n.F("잠시 차단: {0} ({1} 까지)", Path.GetFileName(app), until.ToString("HH:mm")) };
+            if (minutes < 1 || minutes > 24 * 60) throw new ArgumentException(I18n.T("1분 ~ 24시간 사이로 고르세요")); var until = Clock.Now.AddMinutes(minutes); string file = System.Text.RegularExpressions.Regex.Replace(Path.GetFileName(app), @"[^\w.\-() ]", "_"); var set = new ChangeSet { Id = Changes.NewId(), Title = I18n.F("잠시 차단: {0} ({1} 까지)", file, until.ToString("HH:mm")) };
             foreach (var d in new[] { Dir.In, Dir.Out })
                 set.Add(new FwRule
                 {
-                    Name = $"FireGuard: temp block {Path.GetFileName(app)} ({(d == Dir.In ? "in" : "out")}) until {until:HH:mm}",
-                    Description = Tag + until.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture) + " — " + I18n.F("FireGuard 실험실 '일시 차단': {0} 에 풀립니다", until.ToString("g")),
+                    Name = $"FireGuard: temp block {file} ({(d == Dir.In ? "in" : "out")}) until {until.ToString("HH.mm", CultureInfo.InvariantCulture)} {set.Id}",
+                    Description = Tag + until.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture) + " — " + I18n.F("FireGuard '잠시 차단': {0} 에 풀립니다", until.ToString("g")),
                     App = app, Direction = d, Allow = false, Group = Fw.MyGroup,
                 });
             return set;
+        }
+
+        const string Safe = "blocks";
+        /// <summary>실제로 막음: 풀어 줄 Windows 작업을 먼저 걸고, 못 걸면 막지 않음</summary>
+        public static void Start(ChangeSet set, INowSource src)
+        {
+            var until = Until(set.Items[0].After) ?? throw new InvalidOperationException("until"); string id = "block " + set.Id;
+            try { src.FuseSet(id, until, set.Items.Select(c => $"advfirewall firewall delete rule name=\"{c.After.Name}\"").ToList(), false); }
+            catch (Exception ex) { throw new InvalidOperationException(I18n.T("시간이 되면 풀어 줄 Windows 작업을 만들지 못해 막지 않았습니다.") + " " + ex.GetBaseException().Message, ex); }
+            try { Changes.Commit(set, src); Next(src, until); } catch { try { src.FuseClear(id); } catch { } throw; }
+        }
+        // 가장 먼저 풀 시각만 적어 두고, 그때가 되기 전에는 규칙을 읽지 않음
+        static void Next(INowSource src, DateTime until) { var had = TempAllow.T(src.GetSafe(Safe)); if (had == DateTime.MinValue || until < had) src.SetSafe(Safe, until.ToString("o")); }
+        public static ChangeSet Lift(IEnumerable<FwRule> l) => new ChangeSet { Title = I18n.T("잠시 차단 풀기") }.Do(l.Select(Change.Remove));
+        /// <summary>풀 때가 됐으면 지움 (deep = 적어 둔 것이 없어도 규칙을 읽어 확인: 옛 버전에서 막은 것). 지운 수</summary>
+        public static int Sweep(INowSource src, bool deep)
+        {
+            var at = TempAllow.T(src.GetSafe(Safe)); if (!deep && (at == DateTime.MinValue || Clock.Now < at)) return 0;
+            int n = CleanExpired(src); var left = Active(src.Rules()); src.SetSafe(Safe, left.Count == 0 ? null : left.Min(r => Until(r)).Value.ToString("o")); return n;
         }
 
         /// <summary>시각이 지난 일시 차단 규칙을 지움. 지운 수</summary>
         public static int CleanExpired(INowSource src)
         {
             var old = Active(src.Rules()).Where(r => Until(r) <= Clock.Now).ToList(); if (old.Count == 0) return 0;
-            Changes.Commit(new ChangeSet { By = "auto", Title = I18n.T("일시 차단 풀림 (시각 지남)") }.Do(old.Select(Change.Remove)), src);
+            Changes.Commit(new ChangeSet { By = "auto", Title = I18n.T("잠시 차단 풀림 (시각 지남)") }.Do(old.Select(Change.Remove)), src);
             return old.Count;
         }
     }

@@ -18,7 +18,7 @@ namespace NetNow
     public sealed class Link
     {
         public int Pid, LocalPort, RemotePort; public IPAddress Ip; public Dir Dir; public string Path = ""; public DateTime Start; public int Id;
-        public string Name => Path == "" ? (Pid == 4 ? "System" : "PID " + Pid) : System.IO.Path.GetFileNameWithoutExtension(Path);
+        public string Name => Path == "" ? (Pid == 4 ? "System" : "PID " + Pid) : Odd.Clean(System.IO.Path.GetFileNameWithoutExtension(Path));
     }
 
     public sealed class Radar
